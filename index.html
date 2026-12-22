@@ -65,6 +65,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
   .tus{height:64px}
 }
 @media (max-height:640px){ .tus{height:46px;font-size:24px} .tus-ekran b{font-size:32px} }
+/* ölçü kutuları için rakam paneli (dokunmatik cihaz) */
+.tus-panel.rakam{z-index:25}
+.rakam .tus-ust>span{font-size:16px;font-weight:600;color:var(--gri);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rakam-sayfada .perde{padding-bottom:var(--rh,0px)}
+.rakam-sayfada .sayfa{padding-bottom:14px}
+.rakam-ekranda #ekran{padding-bottom:var(--rh,0px);box-sizing:border-box}
+.rakam-sayfada .bildirim,.rakam-ekranda .bildirim{bottom:calc(var(--rh,0px) + 12px)}
+@media (orientation:landscape) and (min-width:700px){
+  .tus-panel.rakam{top:0}
+  .rakam-sayfada .perde{padding-bottom:0;padding-right:380px}
+  .rakam-ekranda #ekran{padding-bottom:0;padding-right:380px}
+  .rakam-sayfada .bildirim,.rakam-ekranda .bildirim{bottom:12px;right:392px}
+}
 /* mahal not paneli: yazı + elle çizim */
 .orta{flex-grow:1;display:flex;min-height:0;position:relative}
 .orta .sahne{flex-grow:1;min-width:0}
@@ -587,6 +600,123 @@ function sayfaAc(html, kurulum) {
   if (kurulum) kurulum(perde.querySelector('.sayfa'));
 }
 function sayfaKapat() { $('#sayfa-kok').innerHTML = ''; }
+
+/* ===== Rakam paneli: dokunmatik cihazda ölçü (cm) kutuları tabletin klavyesi / el yazısı yerine büyük tuşlarla dolar.
+   Kutu salt okunur yapılır ki kalem el yazısını açmasın. Bilgisayarda (fare) hiçbir şey değişmez. ===== */
+const Rakam = (() => {
+  const SEC = 'input[inputmode="decimal"],input[data-rakam]';
+  const dokunmatik = window.matchMedia('(pointer: coarse)').matches;
+  const app = $('#app');
+  let kutu = null, pnl = null, taze = false;
+  const hazirla = kok => kok.querySelectorAll('input[inputmode="decimal"]').forEach(i => { i.dataset.rakam = '1'; i.inputMode = 'none'; i.readOnly = true; });
+  const gorunur = i => i.isConnected && i.getClientRects().length > 0;
+  const zorunlu = i => !i.hasAttribute('data-istege');
+  function sonraki() {
+    const kap = kutu.closest('.sayfa'); if (!kap) return null;
+    const l = [...kap.querySelectorAll('input[data-rakam]')].filter(i => gorunur(i) && (zorunlu(i) || i === kutu));
+    return l[l.indexOf(kutu) + 1] || null;
+  }
+  function etiket(i) {
+    const l = i.closest('label'), s = l && l.querySelector('span');
+    if (s) return s.textContent.split('·')[0].replace('(cm)', '').trim();
+    const b = i.parentElement.querySelector('b'); return b ? b.textContent : 'Ölçü';
+  }
+  function guncelle() {
+    if (!kutu || !pnl) return;
+    pnl.querySelector('[data-r-ad]').textContent = etiket(kutu);
+    const m = cmOku(kutu.value);
+    pnl.querySelector('[data-r-m]').textContent = m != null ? `${kutu.value} cm = ${fmtO(m)} m` : 'cm';
+    const s = sonraki();
+    pnl.querySelector('[data-r-tamam]').textContent = s ? 'SONRA: ' + etiket(s) : 'TAMAM';
+  }
+  function yerlestir() {
+    if (!pnl || !kutu) return;
+    app.classList.toggle('rakam-sayfada', !!kutu.closest('.sayfa'));
+    app.classList.toggle('rakam-ekranda', !kutu.closest('.sayfa'));
+    app.style.setProperty('--rh', pnl.offsetHeight + 'px');
+    kutu.scrollIntoView({ block: 'nearest' });
+  }
+  function ac(i) {
+    const yeni = kutu !== i || !pnl;
+    kutu = i; if (yeni) taze = true;
+    if (!pnl) {
+      pnl = document.createElement('div');
+      pnl.className = 'tus-panel rakam'; pnl.setAttribute('role', 'group'); pnl.setAttribute('aria-label', 'Rakam tuşları');
+      pnl.innerHTML = `<div class="tus-ust"><b class="tus-baslik" data-r-ad="1"></b><span data-r-m="1" aria-live="polite"></span><button type="button" class="ikon-btn" data-r-kapat="1" aria-label="Tuşları kapat">${ikon('kapat')}</button></div>
+        <div class="tus-izgara">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(t => `<button type="button" class="tus" data-r="${t}" aria-label="${t === '⌫' ? 'Sil' : t === ',' ? 'Virgül' : t}">${t}</button>`).join('')}</div>
+        <button type="button" class="tus tus-tamam" data-r-tamam="1"></button>`;
+      // odak ölçü kutusunda kalsın
+      ['pointerdown', 'mousedown'].forEach(o => pnl.addEventListener(o, e => e.preventDefault()));
+      pnl.querySelectorAll('[data-r]').forEach(b => b.onclick = () => bas(b.dataset.r));
+      pnl.querySelector('[data-r-kapat]').onclick = kapat;
+      pnl.querySelector('[data-r-tamam]').onclick = () => ilerle(true);
+      app.appendChild(pnl);
+    }
+    guncelle(); yerlestir();
+  }
+  function kapat() {
+    if (pnl) pnl.remove();
+    pnl = null; kutu = null;
+    app.classList.remove('rakam-sayfada', 'rakam-ekranda');
+  }
+  // İlk rakam kutudaki eski değerin yerine geçer; ⌫ ise eski değeri sondan düzeltir
+  function bas(t) {
+    if (!kutu || !kutu.isConnected) { kapat(); return; }
+    let d = kutu.value;
+    if (t === '⌫') d = d.slice(0, -1);
+    else {
+      if (taze) d = '';
+      if (t === ',') { if (!d.includes(',')) d = (d || '0') + ','; }
+      else if (d.replace(',', '').length < 6 && !(d.includes(',') && d.split(',')[1].length >= (parseFloat(d) < 10 ? 2 : 1))) d += t;
+    }
+    taze = false;
+    kutu.value = d;
+    kutu.dispatchEvent(new Event('input', { bubbles: true }));
+    guncelle();
+  }
+  function ilerle(enterGonder) {
+    const i = kutu; if (!i) return;
+    if (enterGonder) {
+      // Kutunun kendi "Enter" işi varsa (plan: sonraki kenar, kaydet) o çalışır
+      const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      i.dispatchEvent(e);
+      if (e.defaultPrevented || !i.isConnected) { islendi(i); return; }
+    }
+    const s = sonraki();
+    if (s) s.focus(); else kapat();
+  }
+  function islendi(i) {
+    setTimeout(() => {
+      if (kutu !== i) return;
+      if (!gorunur(i) || document.activeElement !== i) { kapat(); return; }
+      taze = true; guncelle(); yerlestir();
+    }, 60);
+  }
+  if (dokunmatik) {
+    hazirla(document);
+    new MutationObserver(l => {
+      if (l.some(x => x.addedNodes.length)) hazirla(app);
+      if (kutu && !kutu.isConnected) { const o = kutu; setTimeout(() => { if (kutu === o) kapat(); }, 120); }
+    }).observe(app, { childList: true, subtree: true });
+    document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches(SEC)) ac(e.target); });
+    document.addEventListener('click', e => { if (e.target.matches && e.target.matches(SEC) && !pnl) ac(e.target); });
+    document.addEventListener('focusout', e => {
+      const o = e.target;
+      if (o === kutu) setTimeout(() => { if (kutu === o && document.activeElement !== o) kapat(); }, 250);
+    });
+    window.addEventListener('resize', yerlestir);
+    document.addEventListener('keydown', e => { // takılı klavye
+      if (!e.isTrusted || !kutu || e.target !== kutu) return;
+      if (/^[0-9]$/.test(e.key)) bas(e.key);
+      else if (e.key === ',' || e.key === '.') bas(',');
+      else if (e.key === 'Backspace') bas('⌫');
+      else if (e.key === 'Enter') { if (e.defaultPrevented) islendi(kutu); else ilerle(false); }
+      else return;
+      e.preventDefault();
+    });
+  }
+  return { kapat };
+})();
 const sayfaBas = baslik => `<div class="sayfa-bas"><b>${esc(baslik)}</b><button class="ikon-btn" type="button" data-kapat="1" aria-label="Kapat">${ikon('kapat')}</button></div>`;
 function onayIste(metin, evet = 'SİL') {
   return new Promise(coz => {
@@ -641,7 +771,7 @@ function cizProjeler(k) {
   const liste = S.projeler.slice().sort((a, b) => (b.guncelleme || '').localeCompare(a.guncelleme || ''));
   k.innerHTML = `
     <div class="bas" style="padding:10px 14px">
-      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v19</span></span></div>
+      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v20</span></span></div>
     </div>
     <div class="govde">
       ${liste.length ? liste.map(p => `
@@ -983,7 +1113,7 @@ function yuzeySayfasi() {
           <label class="alan" for="y-gen"><span class="not-kucuk">${duvarMi(y) ? 'GENİŞLİK' : 'EN'}</span><input id="y-gen" type="text" inputmode="decimal" placeholder="cm" value="${esc(cmG(v.gen))}"></label>
           <label class="alan" for="y-yuk"><span class="not-kucuk">${duvarMi(y) ? 'YÜKSEKLİK (SOL)' : 'BOY'}</span><input id="y-yuk" type="text" inputmode="decimal" placeholder="cm" value="${esc(cmG(v.yuk))}"></label>
         </div>
-        ${duvarMi(y) ? `<label class="alan" for="y-yuk2"><span class="not-kucuk">SAĞ YÜKSEKLİK · sadece eğimli duvarda (merdiven)</span><input id="y-yuk2" type="text" inputmode="decimal" placeholder="Düz duvarda boş bırak"></label>` : ''}</div>` : ''}
+        ${duvarMi(y) ? `<label class="alan" for="y-yuk2"><span class="not-kucuk">SAĞ YÜKSEKLİK · sadece eğimli duvarda (merdiven)</span><input id="y-yuk2" data-istege="1" type="text" inputmode="decimal" placeholder="Düz duvarda boş bırak"></label>` : ''}</div>` : ''}
       <button type="button" class="btn btn-siyah" data-tamam="1" ${mid ? '' : 'disabled style="opacity:.4"'}>${bf.kroki ? 'KAYDET VE ÇİZ' : 'KAYDET VE NOT AL'}</button>`;
   };
   const kur = el => {
@@ -993,6 +1123,8 @@ function yuzeySayfasi() {
     const de = el.querySelector('[data-duvar-ekle]');
     if (de) de.onclick = () => { let n = 5; const kul = new Set(mahalFotolari(mid).map(f => f.yuzey)); while (kul.has('D' + n)) n++; y = 'D' + n; yeniden(); };
     el.querySelector('[data-yeni-mahal]').onclick = () => { const kopya = { ...S.bekleyenFoto }; mahalSayfasi(null, id => { S.bekleyenFoto = { ...kopya, mid: id }; setTimeout(yuzeySayfasi, 60); }); };
+    const gi = el.querySelector('#y-gen');
+    if (gi) setTimeout(() => { if (gi.isConnected) gi.focus(); }, 60); // fotoğraf gelir gelmez ölçü yazılabilsin
     const t = el.querySelector('[data-tamam]');
     t.onclick = async () => {
       if (!mid) return;
@@ -2796,7 +2928,7 @@ const Editor = (() => {
           <label class="alan" for="yd-gen"><span class="not-kucuk">${duvarMi(y) ? 'GENİŞLİK' : 'EN'}</span><input id="yd-gen" type="text" inputmode="decimal" placeholder="cm" value="${esc(cmG(v.gen))}"></label>
           <label class="alan" for="yd-yuk"><span class="not-kucuk">${duvarMi(y) ? 'YÜKSEKLİK (SOL)' : 'BOY'}</span><input id="yd-yuk" type="text" inputmode="decimal" placeholder="cm" value="${esc(cmG(v.yuk))}"></label>
         </div>
-        ${duvarMi(y) ? `<label class="alan" for="yd-yuk2"><span class="not-kucuk">SAĞ YÜKSEKLİK · sadece eğimli duvarda (merdiven)</span><input id="yd-yuk2" type="text" inputmode="decimal" placeholder="Düz duvarda boş bırak" value="${esc(y === f.yuzey ? cmG(f.yuk2) : '')}"></label>` : ''}
+        ${duvarMi(y) ? `<label class="alan" for="yd-yuk2"><span class="not-kucuk">SAĞ YÜKSEKLİK · sadece eğimli duvarda (merdiven)</span><input id="yd-yuk2" data-istege="1" type="text" inputmode="decimal" placeholder="Düz duvarda boş bırak" value="${esc(y === f.yuzey ? cmG(f.yuk2) : '')}"></label>` : ''}
         <button type="button" class="btn btn-siyah" data-kaydet="1">KAYDET</button>`;
     };
     const kur = s_ => {
@@ -3226,7 +3358,7 @@ async function yedekAl(p) {
     }
     fotolar.push({ ...f, veri });
   }
-  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v19', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
+  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v20', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
   sayfaKapat();
   const ad = `ABM-KESIF - ${((p && p.ad) || 'kesif').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)} - ${bugunMetni()}.json`;
   const yBlob = new Blob([JSON.stringify(yedek)], { type: 'application/json' });
