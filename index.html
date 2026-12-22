@@ -771,7 +771,7 @@ function cizProjeler(k) {
   const liste = S.projeler.slice().sort((a, b) => (b.guncelleme || '').localeCompare(a.guncelleme || ''));
   k.innerHTML = `
     <div class="bas" style="padding:10px 14px">
-      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v20</span></span></div>
+      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v21</span></span></div>
     </div>
     <div class="govde">
       ${liste.length ? liste.map(p => `
@@ -898,17 +898,27 @@ function cizProje(k) {
   DriveSync.seritKur(k);
 }
 
-function mahalSayfasi(m, sonra) {
+const buyukTr = s => String(s || '').trim().toLocaleUpperCase('tr-TR');
+/* Elle yazılan mahal adı hızlı listenin başına eklenir ("Salon 2" gibi numaralı tekrarlar eklenmez) */
+function mahalAdiOgren(ad) {
+  const l = (S.ayarlar.mahalAdlari && S.ayarlar.mahalAdlari.length ? S.ayarlar.mahalAdlari : VARSAYILAN_ADLAR).slice();
+  const var_ = new Set(l.map(buyukTr));
+  if (!ad || var_.has(buyukTr(ad)) || var_.has(buyukTr(ad.replace(/\s+\d+$/, '')))) return;
+  S.ayarlar = { ...S.ayarlar, mahalAdlari: [ad].concat(l).slice(0, 60) };
+  kaydet('ayarlar/genel', S.ayarlar);
+}
+function mahalSayfasi(m, sonra, taslak) {
+  const g = taslak || { ad: m ? m.ad : '', en: m ? cmG(m.en) : '', boy: m ? cmG(m.boy) : '', h: m ? cmG(m.h) : '' };
   const adlar = S.ayarlar.mahalAdlari && S.ayarlar.mahalAdlari.length ? S.ayarlar.mahalAdlari : VARSAYILAN_ADLAR;
   sayfaAc(`${sayfaBas(m ? 'Mahali düzenle' : 'Yeni mahal')}
-    <label class="alan" for="m-ad"><span class="etiket">Mahal adı</span><input id="m-ad" class="yazi" type="text" autocomplete="off" placeholder="Yaz ya da aşağıdan seç" value="${esc(m ? m.ad : '')}"></label>
+    <label class="alan" for="m-ad"><span class="etiket">Mahal adı</span><input id="m-ad" class="yazi" type="text" autocomplete="off" placeholder="Yaz ya da aşağıdan seç" value="${esc(g.ad)}"></label>
     <div class="alan"><span style="display:flex;justify-content:space-between;align-items:baseline"><span class="etiket">Hızlı seç</span><button type="button" data-liste="1" style="border:0;background:transparent;padding:6px 0;font-weight:600;text-decoration:underline">Listeyi düzenle</button></span>
       <div class="cipler">${adlar.map(a => `<button type="button" class="cip" data-ad="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>
     <div class="alan"><span class="etiket">Ölçüler (cm) <span style="font-weight:500;text-transform:none">· yükseklik yeter; en/boy sadece plan çizmeyeceksen</span></span>
       <div class="izgara3">
-        <label class="alan" for="m-en"><span class="not-kucuk">EN</span><input id="m-en" type="text" inputmode="decimal" value="${esc(m ? cmG(m.en) : '')}" placeholder="cm"></label>
-        <label class="alan" for="m-boy"><span class="not-kucuk">BOY</span><input id="m-boy" type="text" inputmode="decimal" value="${esc(m ? cmG(m.boy) : '')}" placeholder="cm"></label>
-        <label class="alan" for="m-h"><span class="not-kucuk">YÜKSEKLİK</span><input id="m-h" type="text" inputmode="decimal" value="${esc(m ? cmG(m.h) : '')}" placeholder="cm"></label>
+        <label class="alan" for="m-en"><span class="not-kucuk">EN</span><input id="m-en" type="text" inputmode="decimal" value="${esc(g.en)}" placeholder="cm"></label>
+        <label class="alan" for="m-boy"><span class="not-kucuk">BOY</span><input id="m-boy" type="text" inputmode="decimal" value="${esc(g.boy)}" placeholder="cm"></label>
+        <label class="alan" for="m-h"><span class="not-kucuk">YÜKSEKLİK</span><input id="m-h" type="text" inputmode="decimal" value="${esc(g.h)}" placeholder="cm"></label>
       </div></div>
     ${m ? `<button type="button" class="btn btn-kirmizi btn-kucuk" data-sil="1">${ikon('sil', 20)} MAHALİ SİL</button>` : ''}
     <div class="izgara2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)">
@@ -927,7 +937,9 @@ function mahalSayfasi(m, sonra) {
         if (ayni) ad = ad + ' ' + (ayni + 1);
         adInput.value = ad; cipGuncel();
       });
-      el.querySelector('[data-liste]').onclick = () => adListesiSayfasi();
+      el.querySelector('[data-liste]').onclick = () => adListesiSayfasi(() => mahalSayfasi(m, sonra, tas));
+      const deger = s => el.querySelector(s).value;
+      const tas = { get ad() { return deger('#m-ad'); }, get en() { return deger('#m-en'); }, get boy() { return deger('#m-boy'); }, get h() { return deger('#m-h'); } };
       el.querySelectorAll('[data-kaydet]').forEach(b => b.onclick = () => {
         const ad = adInput.value.trim();
         if (!ad) { bildir('Mahal adını yaz ya da listeden seç', true); adInput.focus(); return; }
@@ -935,6 +947,7 @@ function mahalSayfasi(m, sonra) {
         delete veri.id;
         if (!m) { veri.olusturma = new Date().toISOString(); veri.sira = S.mahaller.reduce((a, x) => Math.max(a, x.sira || 0), 0) + 1; }
         const id = m ? m.id : Depo.yeniId();
+        if (!m || m.ad !== ad) mahalAdiOgren(ad);
         kaydet(`projeler/${S.pid}/mahaller/${id}`, veri);
         if (!m) S.mahaller = S.mahaller.concat([{ id, ...veri }]);
         projeDokun();
@@ -948,30 +961,31 @@ function mahalSayfasi(m, sonra) {
         if (!(await onayIste(`"${m.ad}" ve ${fl.length} fotoğrafı silinecek.`))) return;
         for (const f of fl) { await Depo.fotoSil(f.ref); await Depo.sil(`projeler/${S.pid}/fotolar/${f.id}`).catch(() => {}); }
         await Depo.sil(`projeler/${S.pid}/mahaller/${m.id}`).catch(e => bildir(hataMetni(e), true));
+        projeDokun();
         bildir('Mahal silindi');
       };
     });
 }
-function adListesiSayfasi() {
+function adListesiSayfasi(don) {
   const adlar = S.ayarlar.mahalAdlari || VARSAYILAN_ADLAR;
   sayfaAc(`${sayfaBas('Hızlı seçim listesi')}
     <label class="alan" for="liste-ad"><span class="etiket">Her satıra bir mahal adı</span><textarea id="liste-ad" rows="10">${esc(adlar.join('\n'))}</textarea></label>
     <div class="izgara2"><button type="button" class="btn btn-kucuk" data-varsayilan="1">VARSAYILANA DÖN</button><button type="button" class="btn btn-siyah btn-kucuk" data-kaydet="1">KAYDET</button></div>`,
     el => {
-      el.querySelector('[data-kapat]').onclick = () => mahalSayfasi(null);
+      el.querySelector('[data-kapat]').onclick = don;
       el.querySelector('[data-varsayilan]').onclick = () => { el.querySelector('#liste-ad').value = VARSAYILAN_ADLAR.join('\n'); };
       el.querySelector('[data-kaydet]').onclick = () => {
         const l = el.querySelector('#liste-ad').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 60);
         S.ayarlar.mahalAdlari = l.length ? l : VARSAYILAN_ADLAR.slice();
         kaydet('ayarlar/genel', S.ayarlar);
-        mahalSayfasi(null);
+        don();
       };
     });
 }
 
 /* ===== Fotoğraf alma ===== */
 function fotoKaynakSec(mid) {
-  S.bekleyenFoto = { mid: mid || null };
+  S.bekleyenFoto = { mid: mid || null, otomatik: !!mid }; // mahal belliyse "nereye ait?" sorulmaz
   sayfaAc(`${sayfaBas('Fotoğraf')}
     <label for="dosya-galeri" class="btn btn-sari" data-k="galeri" role="button" tabindex="0" style="min-height:72px;cursor:pointer">${ikon('galeri', 28)} GALERİDEN SEÇ</label>
     <label for="dosya-kamera" class="btn" data-k="kamera" role="button" tabindex="0" style="min-height:64px;cursor:pointer">${ikon('kamera', 26)} KAMERAYI AÇ</label>
@@ -1010,16 +1024,17 @@ async function dosyaSecildi(e) {
   if (!dosyalar.length) return;
   const bf0 = S.bekleyenFoto || {};
   if (dosyalar.length > 1) {
-    const liste = [];
+    const liste = []; let okunamayan = 0;
     for (let i = 0; i < dosyalar.length; i++) {
       sayfaAc(`${sayfaBas('Fotoğraflar hazırlanıyor')}<p style="margin:0;font-size:17px">${i + 1} / ${dosyalar.length} küçültülüyor…</p>`);
-      try { const x = await fotoIsle(dosyalar[i]); liste.push({ ...x, onizleme: URL.createObjectURL(x.blob) }); } catch (err) { /* atla */ }
+      try { const x = await fotoIsle(dosyalar[i]); liste.push({ ...x, onizleme: URL.createObjectURL(x.blob) }); } catch (err) { okunamayan++; }
     }
     if (!liste.length) { sayfaKapat(); bildir('Fotoğraflar okunamadı.', true); return; }
     cokluSayfasi(bf0.mid || null, liste);
+    if (okunamayan) bildir(`${okunamayan} fotoğraf okunamadı, listeye alınmadı.`, true);
     return;
   }
-  if (!bf0.otomatik) sayfaAc(`${sayfaBas('Fotoğraf hazırlanıyor')}<p style="margin:0;font-size:17px">Fotoğraf küçültülüyor…</p>`);
+  if (!bf0.otomatik || $('#sayfa-kok').children.length) sayfaAc(`${sayfaBas('Fotoğraf hazırlanıyor')}<p style="margin:0;font-size:17px">Fotoğraf küçültülüyor…</p>`);
   let islenen;
   try { islenen = await fotoIsle(dosyalar[0]); }
   catch (err) { sayfaKapat(); bildir('Fotoğraf okunamadı. Başka bir fotoğraf dene.', true); return; }
@@ -1027,8 +1042,9 @@ async function dosyaSecildi(e) {
     const m = mahal(bf0.mid), y = sonrakiDuvar(bf0.mid), v = yuzeyVarsayilanOlcu(m, y);
     const fid = await fotoKaydet({ mid: bf0.mid, y, gen: v.gen, yuk: v.yuk, yuk2: null, bf: islenen });
     S.bekleyenFoto = null;
+    sayfaKapat();
     git('editor', { fid });
-    bildir(`${yuzeyAdi(y)} olarak kaydedildi. Yanlışsa alttaki Yüzey düğmesinden değiştir.`);
+    bildir(`${yuzeyAdi(y)} olarak kaydedildi. Ölçü için fotoğrafa dokun. Duvar yanlışsa: Yüzey.`);
     return;
   }
   S.bekleyenFoto = { ...bf0, ...islenen, onizleme: URL.createObjectURL(islenen.blob) };
@@ -1929,6 +1945,28 @@ const DriveSync = (() => {
     const r = await (await api(`${API}?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: ad, mimeType: 'application/vnd.google-apps.folder', ...(ebeveyn ? { parents: [ebeveyn] } : {}) }) })).json();
     return r.id;
   }
+  // Aynı adlı klasör başka bir keşfe aitse karıştırma: "<ad> (2)" aç
+  async function kesifKlasoru(ad, kok, pid) {
+    for (let n = 1; n < 50; n++) {
+      const a = n === 1 ? ad : `${ad} (${n})`;
+      const v = await klasorBul(a, kok);
+      if (!v) return { id: await klasorBulYaDaAc(a, kok), ad: a };
+      const q = `name='proje.json' and trashed=false and '${v}' in parents`;
+      const l = (await (await api(`${API}?q=${encodeURIComponent(q)}&fields=files(id)&spaces=drive`)).json()).files || [];
+      let baska = false;
+      for (const x of l) { const y = await (await api(`${API}/${x.id}?alt=media`)).json().catch(() => null); if (y && y.proje && y.proje.id !== pid) baska = true; }
+      if (!baska) return { id: v, ad: a };
+    }
+    throw new Error('klasör adı bulunamadı');
+  }
+  // Drive bilgisini, bu arada değişmiş olabilecek keşif kaydını ezmeden yaz
+  async function driveYaz(pid, d) {
+    const g = S.projeler.find(x => x.id === pid); if (!g) return;
+    if (JSON.stringify(d) === JSON.stringify(g.drive || {})) return;
+    const v = { ...g, drive: { ...d } }; delete v.id;
+    S.projeler = S.projeler.map(x => x.id === pid ? { id: pid, ...v } : x);
+    await Depo.yaz(`projeler/${pid}`, v).catch(() => {});
+  }
   async function varMi(id) {
     if (!id) return false;
     try { const r = await (await api(`${API}/${id}?fields=id,trashed`)).json(); return !r.trashed; } catch (e) { if (e.code === 'yok') return false; throw e; }
@@ -1975,6 +2013,7 @@ const DriveSync = (() => {
     if (navigator.onLine === false) { durum[pid] = { ...(durum[pid] || {}), hata: 'internet' }; yay(); return; }
     if (calisiyor) { tekrar = true; return; }
     calisiyor = true;
+    const basla = Date.now(); // bundan sonraki değişiklikler bu kayda girmemiş sayılır
     durum[pid] = { ...(durum[pid] || {}), kaydediliyor: true, hata: null }; yay();
     try {
       const kok = await kokKlasor();
@@ -1982,11 +2021,13 @@ const DriveSync = (() => {
       const ad = dosyaAdi(p.ad);
       // ABM Keşif Kayıtları/<keşif adı> ; keşif adı değişirse klasör adı da güncellenir
       if (!(await varMi(d.klasorId))) {
-        d.klasorId = await klasorBulYaDaAc(ad, kok); d.klasorAd = ad;
+        const kl = await kesifKlasoru(ad, kok, pid);
+        d.klasorId = kl.id; d.klasorAd = kl.ad; d.klasorTemel = ad;
         d.fotoKlasorId = null; d.jsonId = d.csvId = d.dxfId = null;
-      } else if (d.klasorAd !== ad) {
+        await driveYaz(pid, d); // yarıda kesilirse aynı klasörden devam etsin
+      } else if ((d.klasorTemel || d.klasorAd) !== ad) {
         await api(`${API}/${d.klasorId}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: ad }) });
-        d.klasorAd = ad;
+        d.klasorAd = d.klasorTemel = ad;
       }
       if (!(await varMi(d.fotoKlasorId))) d.fotoKlasorId = null;
       // fotoğraflar: sadece yeni olanlar
@@ -2021,19 +2062,17 @@ const DriveSync = (() => {
       }
       if (S.pid !== pid) throw Object.assign(new Error('proje değişti'), { code: 'iptal' });
       const { satirlar } = metrajHesapla();
-      d.csvId = await dosyaYaz(d.csvId, `${ad} - metraj.csv`, new Blob([csvMetni(satirlar)], { type: 'text/csv' }), d.klasorId);
+      // hepsi aynı andan: yazarken başka keşfe geçilirse karışmasın
+      const anlik = { proje: { ...(proje() || p) }, mahaller: S.mahaller.slice(), fotolar: S.fotolar.map(f => { const x = { ...f }; delete x.veri; return x; }) };
       const dx = dxfOlustur(p);
+      d.csvId = await dosyaYaz(d.csvId, `${ad} - metraj.csv`, new Blob([csvMetni(satirlar)], { type: 'text/csv' }), d.klasorId);
       if (dx.sayac) d.dxfId = await dosyaYaz(d.dxfId, `${ad} - plan.dxf`, new Blob([cp1254Bayt(dx.metin)], { type: 'application/dxf' }), d.klasorId);
       // proje.json en son: içindeki dosya kimlikleri tam olsun (başka cihaz aynı dosyaları güncellesin)
       if (!d.jsonId) d.jsonId = await dosyaYaz(null, 'proje.json', new Blob(['{}'], { type: 'application/json' }), d.klasorId);
-      const yedek = { tur: YEDEK_TUR, surum: 2, uygulama: 'ABM Keşif ve Metraj', alinma: new Date().toISOString(), proje: { ...p, drive: d }, mahaller: S.mahaller.slice(), fotolar: S.fotolar.map(f => { const x = { ...f }; delete x.veri; return x; }), ayarlar: S.ayarlar };
+      const yedek = { tur: YEDEK_TUR, surum: 2, uygulama: 'ABM Keşif ve Metraj', alinma: new Date().toISOString(), proje: { ...anlik.proje, drive: d }, mahaller: anlik.mahaller, fotolar: anlik.fotolar, ayarlar: S.ayarlar };
       d.jsonId = await dosyaYaz(d.jsonId, 'proje.json', new Blob([JSON.stringify(yedek)], { type: 'application/json' }), d.klasorId);
-      if (JSON.stringify(d) !== JSON.stringify(p.drive || {})) {
-        const v = { ...p, drive: d }; delete v.id;
-        S.projeler = S.projeler.map(x => x.id === pid ? { id: pid, ...v } : x);
-        await Depo.yaz(`projeler/${pid}`, v).catch(() => {});
-      }
-      durum[pid] = { zaman: Date.now(), hata: null, kaydediliyor: false };
+      await driveYaz(pid, d);
+      durum[pid] = { zaman: Date.now(), basla, hata: null, kaydediliyor: false };
     } catch (e) {
       console.error(e);
       durum[pid] = { ...(durum[pid] || {}), kaydediliyor: false, hata: e.code === 'yetki' ? 'yetki' : e.code === 'iptal' ? null : (navigator.onLine === false ? 'internet' : 'hata') };
@@ -2086,23 +2125,23 @@ const DriveSync = (() => {
       pr.drive = { ...(pr.drive || {}), klasorId: (dosya.parents || [])[0] || (pr.drive || {}).klasorId, jsonId: dosya.id };
       await Depo.yaz(`projeler/${pid}`, pr).catch(e => { if (!e || e.code !== 'kuyrukta') throw e; });
       for (const m of (y.mahaller || [])) { const v = { ...m }; delete v.id; await Depo.yaz(`projeler/${pid}/mahaller/${m.id || Depo.yeniId()}`, v).catch(e => { if (!e || e.code !== 'kuyrukta') throw e; }); }
-      const fl = y.fotolar || [];
+      const fl = y.fotolar || []; let gelmeyen = 0;
       for (let i = 0; i < fl.length; i++) {
         ilerle(`Fotoğraf ${i + 1} / ${fl.length}…`);
         const f = { ...fl[i] }; const fid = f.id || Depo.yeniId(); delete f.id; delete f.veri;
         f.ref = null;
         if (f.driveId) {
-          try { const b = await (await api(`${API}/${f.driveId}?alt=media`)).blob(); f.ref = await Depo.fotoYerelKoy(b.type ? b : new Blob([b], { type: 'image/jpeg' })); f.driveRef = f.ref; } catch (e) { if (e.code === 'yetki') throw e; }
+          try { const b = await (await api(`${API}/${f.driveId}?alt=media`)).blob(); f.ref = await Depo.fotoYerelKoy(b.type ? b : new Blob([b], { type: 'image/jpeg' })); f.driveRef = f.ref; } catch (e) { if (e.code === 'yetki') throw e; gelmeyen++; }
         }
         await Depo.yaz(`projeler/${pid}/fotolar/${fid}`, f).catch(e => { if (!e || e.code !== 'kuyrukta') throw e; });
       }
-      if (y.ayarlar && Array.isArray(y.ayarlar.mahalAdlari) && y.ayarlar.mahalAdlari.length) { S.ayarlar = y.ayarlar; await Depo.yaz('ayarlar/genel', S.ayarlar).catch(() => {}); }
+      if (y.ayarlar && Array.isArray(y.ayarlar.mahalAdlari) && y.ayarlar.mahalAdlari.length) { const v = new Set((S.ayarlar.mahalAdlari || []).map(buyukTr)); S.ayarlar = { ...S.ayarlar, mahalAdlari: (S.ayarlar.mahalAdlari || []).concat(y.ayarlar.mahalAdlari.filter(a => !v.has(buyukTr(a)))).slice(0, 60) }; await Depo.yaz('ayarlar/genel', S.ayarlar).catch(() => {}); }
       sayfaKapat();
       S.projeler = S.projeler.filter(x => x.id !== pid).concat([{ id: pid, ...pr }]);
       S.pid = null;
       projeAc(pid);
       durum[pid] = { zaman: Date.now(), hata: null };
-      bildir(`"${pr.ad}" Drive'dan açıldı`);
+      bildir(gelmeyen ? `"${pr.ad}" açıldı ama ${gelmeyen} fotoğraf inemedi. İnterneti kontrol edip tekrar aç.` : `"${pr.ad}" Drive'dan açıldı`, gelmeyen > 0);
     } catch (e) {
       sayfaKapat();
       bildir(e && e.code === 'yetki' ? 'Drive oturumu kapandı, tekrar bağlan.' : 'Drive\'dan açılamadı. İnterneti kontrol edip tekrar dene.', true);
@@ -2128,7 +2167,7 @@ const DriveSync = (() => {
     const p = proje(), d = durum[S.pid] || {};
     if (!p || !d.zaman || d.kaydediliyor || d.hata) return false;
     if (zaman && calisiyor) return false;
-    if (p.guncelleme && d.zaman < Date.parse(p.guncelleme)) return false;
+    if (p.guncelleme && (d.basla || d.zaman) < Date.parse(p.guncelleme)) return false;
     if (!p.drive || !p.drive.jsonId) return false;
     return S.fotolar.every(f => !f.ref || (f.driveId && f.driveRef === f.ref));
   }
@@ -2637,6 +2676,7 @@ const Editor = (() => {
     if (i >= 0) S.fotolar[i] = { id: f.id, ...veri };
     kirli = false;
     kaydet(`projeler/${S.pid}/fotolar/${f.id}`, veri);
+    projeDokun(); // ölçü/not değişti: Drive kopyası da yenilensin
   }
 
   /* --- dokunma --- */
@@ -2957,6 +2997,7 @@ const Editor = (() => {
           git('proje');
           await Depo.fotoSil(ref);
           await Depo.sil(`projeler/${S.pid}/fotolar/${fid}`).catch(e => bildir(hataMetni(e), true));
+          projeDokun();
           bildir('Fotoğraf silindi');
         };
       });
@@ -3145,7 +3186,9 @@ function metrajHesapla() {
     const bosluklar = [];
     fl.forEach(f => (f.notlar || []).forEach(n => { if (n.t === 'bosluk') bosluklar.push({ ...n, yuzey: f.yuzey, duvar: duvarMi(f.yuzey) }); }));
     const duvarBosluk = bosluklar.filter(b => b.duvar);
-    const dus = duvarBosluk.filter(b => b.dusBoya !== false && b.gen != null && b.yuk != null).reduce((a, b) => a + b.gen * b.yuk, 0);
+    const sayilan = new Set(fl.filter(f => duvarMi(f.yuzey) && f.gen != null && f.yuk != null).map(f => f.yuzey));
+    if (m.en != null && m.boy != null && m.h != null) ['D1', 'D2', 'D3', 'D4'].forEach(y => sayilan.add(y));
+    const dus = duvarBosluk.filter(b => sayilan.has(b.yuzey) && b.dusBoya !== false && b.gen != null && b.yuk != null).reduce((a, b) => a + b.gen * b.yuk, 0);
     const kalemler = [];
     const pm = planMetraj(m);
     if (pm) {
@@ -3199,6 +3242,8 @@ function metrajHesapla() {
       const net = brut - dus;
       kalemler.push({ kalem: 'Duvar alanı (net)', hesap: hesap + (dus ? ` − boşluk ${fmt(dus)}` : ''), miktar: net, birim: 'm²' });
       toplam.duvarNet += net;
+      const olcusuz = [...new Set(duvarBosluk.filter(b => !sayilan.has(b.yuzey)).map(b => yuzeyAdi(b.yuzey)))];
+      if (olcusuz.length) kalemler.push({ kalem: 'UYARI', hesap: `${olcusuz.join(', ')} ölçüsü girilmedi: alanı da boşluğu da duvar hesabında yok.`, miktar: null, birim: '' });
     }
     if (m.en != null && m.boy != null) {
       const a = m.en * m.boy;
@@ -3358,7 +3403,7 @@ async function yedekAl(p) {
     }
     fotolar.push({ ...f, veri });
   }
-  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v20', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
+  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v21', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
   sayfaKapat();
   const ad = `ABM-KESIF - ${((p && p.ad) || 'kesif').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)} - ${bugunMetni()}.json`;
   const yBlob = new Blob([JSON.stringify(yedek)], { type: 'application/json' });
@@ -3376,7 +3421,7 @@ async function yedekYukle(dosya) {
   try { y = JSON.parse(await dosya.text()); } catch (e) { bildir('Dosya okunamadı. ABM Keşif yedeği (.json) seç.', true); return; }
   if (!y || y.tur !== YEDEK_TUR || !y.proje) { bildir('Bu dosya ABM Keşif yedeği değil.', true); return; }
   const pid = Depo.yeniId(), simdi = new Date().toISOString();
-  const pr = { ...y.proje }; delete pr.id;
+  const pr = { ...y.proje }; delete pr.id; delete pr.drive;
   if (S.projeler.some(x => x.ad === pr.ad)) pr.ad = (pr.ad || 'Keşif') + ' (yedekten)';
   pr.guncelleme = simdi;
   const midHarita = new Map();
@@ -3392,6 +3437,7 @@ async function yedekYukle(dosya) {
     for (let i = 0; i < fl.length; i++) {
       sayfaAc(`${sayfaBas('Yedek yükleniyor')}<p style="margin:0;font-size:17px">Fotoğraf ${i + 1} / ${fl.length}…</p>`);
       const f = { ...fl[i] }, veri = f.veri; delete f.veri; delete f.id;
+      ['driveId', 'driveRef', 'olculuId', 'olculuImza'].forEach(k => delete f[k]);
       f.mahalId = midHarita.get(f.mahalId) || f.mahalId;
       f.ref = null;
       if (veri) { try { f.ref = await Depo.fotoYerelKoy(dataURLBlob(veri)); } catch (e) { f.ref = null; } }
