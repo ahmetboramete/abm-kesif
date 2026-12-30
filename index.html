@@ -46,6 +46,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .kroki-onizleme{width:100%;height:110px;border-radius:8px;border:2px solid var(--ink);background-color:#fff;background-image:linear-gradient(#E4E4DE 1px,transparent 1px),linear-gradient(90deg,#E4E4DE 1px,transparent 1px);background-size:14px 14px;display:flex;align-items:center;justify-content:center;font-family:var(--f-baslik);font-weight:700;font-size:20px;color:var(--gri)}
 .tus-panel{position:absolute;left:0;right:0;bottom:0;z-index:15;background:var(--card);border-top:3px solid var(--ink);border-radius:14px 14px 0 0;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;box-shadow:0 -6px 24px rgba(0,0,0,.25)}
 .tus-ust{display:flex;align-items:center;gap:8px}
+.metre-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border:2px solid var(--ink);border-radius:10px;background:var(--card);font-family:var(--f-baslik);font-weight:700;font-size:17px;padding:0 10px;cursor:pointer}
+.metre-btn i{width:12px;height:12px;border-radius:50%;background:#9A9A92;flex:none}
+.metre-btn[data-hal="bagli"] i{background:#1E9E4A}
+.metre-btn[data-hal="baglaniyor"] i{background:#E0A100}
+.tus-ekran.metreden{outline:4px solid #1E9E4A}
 .tus-ust .tus-baslik{flex-grow:1;font-family:var(--f-baslik);font-weight:700;font-size:20px;text-transform:uppercase}
 .tus-turler{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .tus-turler .cip{justify-content:center;padding:0 4px;font-size:15px;min-height:42px}
@@ -602,6 +607,73 @@ function sayfaAc(html, kurulum) {
 }
 function sayfaKapat() { $('#sayfa-kok').innerHTML = ''; }
 
+/* ===== Lazer metre (Bosch GLM 50-27 CG, Bluetooth) =====
+   Metrenin tuşuyla alınan uzunluk, açık olan ölçü paneline cm olarak düşer; onay (TAMAM) kullanıcıda.
+   Haberleşme biçimi: github.com/matom-642/Bosch-GLM-BLE (BSD-3-Clause, (c) 2026 Matej Mician). Bosch'un resmî desteği değildir. */
+const Metre = (() => {
+  const SERVIS = '02a6c0d0-0451-4000-b000-fb3210111989', KANAL = '02a6c0d1-0451-4000-b000-fb3210111989';
+  const ESITLE = new Uint8Array([0xC0, 0x55, 0x02, 0x01, 0x00, 0x1A]);
+  const alicilar = [];
+  let cihaz = null, kanal = null, hal = 'yok', tampon = [], sonSayac = null;
+  const crc = d => { let c = 0xAA; for (const b of d) { c ^= b; for (let i = 0; i < 8; i++) c = c & 0x80 ? ((c << 1) ^ 0xA6) & 0xFF : (c << 1) & 0xFF; } return c; };
+  const metin = () => hal === 'bagli' ? 'METRE BAĞLI · tuşuna bas' : hal === 'baglaniyor' ? 'BAĞLANIYOR…' : cihaz ? 'METREYE YENİDEN BAĞLAN' : 'METREYE BAĞLAN';
+  const dugme = () => navigator.bluetooth ? `<button type="button" class="metre-btn" data-metre="1" data-hal="${hal}"><i></i><span>${metin()}</span></button>` : '';
+  function halYaz(h) {
+    hal = h;
+    document.querySelectorAll('[data-metre]').forEach(b => { b.dataset.hal = h; b.querySelector('span').textContent = metin(); });
+  }
+  function olay(v) { // v: 0x55 çerçevesinin verisi
+    if (v.length < 8) return;
+    if (v[0] === 0xFE) { bildir('Metre ölçemedi. Yeniden dene.', true); return; }
+    if (v[0] !== 0x06 || v[2] === sonSayac) return;
+    const m = new DataView(Uint8Array.from(v).buffer).getFloat32(4, true);
+    if (!isFinite(m) || m <= 0 || m > 60) return;
+    sonSayac = v[2];
+    const cm = String(Math.round(m * 1000) / 10).replace('.', ',');
+    if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { /* önemsiz */ } }
+    if (!alicilar.some(a => a(cm))) bildir(`Metre: ${cm} cm. Kaydedilmedi: önce ölçünün yerine dokun, sonra ölç.`, true);
+  }
+  function veri(e) {
+    const dv = e.target.value;
+    tampon.push(...new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+    while (tampon.length) {
+      const bas = tampon[0] === 0xC0 ? 3 : tampon[0] <= 0x1F ? 2 : 0;
+      if (!bas) { tampon = []; return; }
+      if (tampon.length < bas) return;
+      const boy = bas + tampon[bas - 1] + 1;
+      if (tampon.length < boy) return;
+      const c = tampon.splice(0, boy);
+      if (crc(c.slice(0, -1)) !== c[boy - 1]) { tampon = []; return; }
+      if (bas === 3 && c[1] === 0x55) olay(c.slice(3, -1));
+    }
+  }
+  async function baglan() {
+    if (hal !== 'yok') { if (hal === 'bagli') bildir('Metre bağlı. Metrenin tuşuna bas.'); return; }
+    try {
+      if (!cihaz) {
+        cihaz = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVIS] }, { namePrefix: 'GLM' }, { namePrefix: 'Bosch' }], optionalServices: [SERVIS] });
+        cihaz.addEventListener('gattserverdisconnected', () => { const b = hal === 'bagli'; kanal = null; halYaz('yok'); if (b) bildir('Metre bağlantısı koptu. Elle yazabilir ya da yeniden bağlanabilirsin.', true); });
+      }
+      halYaz('baglaniyor');
+      const sunucu = await cihaz.gatt.connect();
+      kanal = await (await sunucu.getPrimaryService(SERVIS)).getCharacteristic(KANAL);
+      tampon = []; sonSayac = null;
+      kanal.addEventListener('characteristicvaluechanged', veri);
+      await kanal.startNotifications();
+      await kanal.writeValueWithResponse(ESITLE);
+      halYaz('bagli'); bildir('Metre bağlandı');
+    } catch (e) {
+      const ad = e && e.name;
+      if (cihaz && cihaz.gatt.connected) cihaz.gatt.disconnect();
+      if (ad !== 'NotFoundError') console.error(e);
+      cihaz = null; kanal = null; halYaz('yok');
+      bildir(ad === 'NotFoundError' ? 'Metre seçilmedi. Metrenin Bluetooth\'u açık mı?' : ad === 'SecurityError' || ad === 'NotAllowedError' ? 'Bluetooth izni yok. Chrome\'a "Yakındaki cihazlar" iznini ver.' : 'Metreye bağlanamadı. MeasureOn açıksa kapat, metreyi kapatıp aç, yeniden dene.', true);
+    }
+  }
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-metre]')) baglan(); });
+  return { dugme, dinle: f => alicilar.push(f) };
+})();
+
 /* ===== Rakam paneli: dokunmatik cihazda ölçü (cm) kutuları tabletin klavyesi / el yazısı yerine büyük tuşlarla dolar.
    Kutu salt okunur yapılır ki kalem el yazısını açmasın. Bilgisayarda (fare) hiçbir şey değişmez. ===== */
 const Rakam = (() => {
@@ -644,6 +716,7 @@ const Rakam = (() => {
       pnl = document.createElement('div');
       pnl.className = 'tus-panel rakam'; pnl.setAttribute('role', 'group'); pnl.setAttribute('aria-label', 'Rakam tuşları');
       pnl.innerHTML = `<div class="tus-ust"><b class="tus-baslik" data-r-ad="1"></b><span data-r-m="1" aria-live="polite"></span><button type="button" class="ikon-btn" data-r-kapat="1" aria-label="Tuşları kapat">${ikon('kapat')}</button></div>
+        ${Metre.dugme()}
         <div class="tus-izgara">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(t => `<button type="button" class="tus" data-r="${t}" aria-label="${t === '⌫' ? 'Sil' : t === ',' ? 'Virgül' : t}">${t}</button>`).join('')}</div>
         <button type="button" class="tus tus-tamam" data-r-tamam="1"></button>`;
       // odak ölçü kutusunda kalsın
@@ -675,6 +748,14 @@ const Rakam = (() => {
     kutu.dispatchEvent(new Event('input', { bubbles: true }));
     guncelle();
   }
+  // Metreden gelen değer, tuşlar açıkken seçili kutuya yazılır
+  Metre.dinle(cm => {
+    if (!pnl || !kutu || !kutu.isConnected) return false;
+    kutu.value = cm; taze = true;
+    kutu.dispatchEvent(new Event('input', { bubbles: true }));
+    guncelle();
+    return true;
+  });
   function ilerle(enterGonder) {
     const i = kutu; if (!i) return;
     if (enterGonder) {
@@ -772,7 +853,7 @@ function cizProjeler(k) {
   const liste = S.projeler.slice().sort((a, b) => (b.guncelleme || '').localeCompare(a.guncelleme || ''));
   k.innerHTML = `
     <div class="bas" style="padding:10px 14px">
-      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v22</span></span></div>
+      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v23</span></span></div>
     </div>
     <div class="govde">
       ${liste.length ? liste.map(p => `
@@ -3061,6 +3142,7 @@ const Editor = (() => {
     pnl.innerHTML = `
       <div class="tus-ust"><span class="tus-baslik" data-tus-baslik="1"></span><button type="button" class="ikon-btn" data-tus-kapat="1" aria-label="Kapat">${ikon('kapat')}</button></div>
       <div class="tus-turler" role="group" aria-label="Ölçünün türü">${tusTur.map(([a, ad]) => `<button type="button" class="cip" data-tus-tur="${a}" aria-pressed="${a === tus.tur}">${esc(ad)}</button>`).join('')}</div>
+      ${Metre.dugme()}
       <div class="tus-ekran" aria-live="polite"><b data-tus-deger="1"></b><span data-tus-m="1"></span></div>
       ${sonDegerler.length ? `<div class="tus-son">${sonDegerler.map(v => `<button type="button" class="cip" data-tus-son="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : ''}
       <div class="tus-izgara">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(t => `<button type="button" class="tus" data-tus="${t}" aria-label="${t === '⌫' ? 'Sil' : t === ',' ? 'Virgül' : t}">${t}</button>`).join('')}</div>
@@ -3093,6 +3175,13 @@ const Editor = (() => {
     tus.deger = d;
     tusGuncelle();
   }
+  Metre.dinle(cm => {
+    if (!tus || $('#sayfa-kok').children.length) return false;
+    tus.deger = cm; tusGuncelle();
+    const ek = el.k && el.k.querySelector('.tus-ekran');
+    if (ek) { ek.classList.add('metreden'); setTimeout(() => ek.classList.remove('metreden'), 900); }
+    return true;
+  });
   function tusKlavye(e) {
     if (!tus || $('#sayfa-kok').children.length) return;
     if (/^[0-9]$/.test(e.key)) { tusBas(e.key); e.preventDefault(); }
@@ -3423,7 +3512,7 @@ async function yedekAl(p) {
     }
     fotolar.push({ ...f, veri });
   }
-  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v22', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
+  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v23', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
   sayfaKapat();
   const ad = `ABM-KESIF - ${((p && p.ad) || 'kesif').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)} - ${bugunMetni()}.json`;
   const yBlob = new Blob([JSON.stringify(yedek)], { type: 'application/json' });
