@@ -617,7 +617,7 @@ const Metre = (() => {
   let cihaz = null, kanal = null, hepsi = false, hal = 'yok', tampon = [], sonSayac = null;
   const crc = d => { let c = 0xAA; for (const b of d) { c ^= b; for (let i = 0; i < 8; i++) c = c & 0x80 ? ((c << 1) ^ 0xA6) & 0xFF : (c << 1) & 0xFF; } return c; };
   const metin = () => hal === 'bagli' ? 'METRE BAĞLI · tuşuna bas' : hal === 'baglaniyor' ? 'BAĞLANIYOR…' : cihaz ? 'METREYE YENİDEN BAĞLAN' : hepsi ? 'LİSTEDE YOKSA: TÜM CİHAZLARI GÖSTER' : 'METREYE BAĞLAN';
-  const dugme = () => navigator.bluetooth ? `<button type="button" class="metre-btn" data-metre="1" data-hal="${hal}"><i></i><span>${metin()}</span></button>` : '';
+  const dugme = () => navigator.bluetooth ? `<button type="button" class="metre-btn" data-metre="1" data-hal="${hal}"><i></i><span>${metin()}</span></button>` : '<div class="metre-btn" style="cursor:default"><i></i><span>Metre: bu tarayıcı Bluetooth\'a izin vermiyor</span></div>';
   function halYaz(h) {
     hal = h;
     document.querySelectorAll('[data-metre]').forEach(b => { b.dataset.hal = h; b.querySelector('span').textContent = metin(); });
@@ -859,9 +859,10 @@ function cizProjeler(k) {
   const liste = S.projeler.slice().sort((a, b) => (b.guncelleme || '').localeCompare(a.guncelleme || ''));
   k.innerHTML = `
     <div class="bas" style="padding:10px 14px">
-      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v24</span></span></div>
+      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v25</span></span></div>
     </div>
     <div class="govde">
+      ${Metre.dugme()}
       ${liste.length ? liste.map(p => `
         <button type="button" class="kart" data-proje="${esc(p.id)}" style="text-align:left;cursor:pointer">
           <span class="kart-bas"><b>${esc(p.ad || 'Adsız keşif')}</b><span class="olcu"></span>${ikon('ileri', 20, 2.4)}</span>
@@ -3518,7 +3519,7 @@ async function yedekAl(p) {
     }
     fotolar.push({ ...f, veri });
   }
-  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v24', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
+  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v25', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
   sayfaKapat();
   const ad = `ABM-KESIF - ${((p && p.ad) || 'kesif').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)} - ${bugunMetni()}.json`;
   const yBlob = new Blob([JSON.stringify(yedek)], { type: 'application/json' });
