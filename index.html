@@ -614,9 +614,9 @@ const Metre = (() => {
   const SERVIS = '02a6c0d0-0451-4000-b000-fb3210111989', KANAL = '02a6c0d1-0451-4000-b000-fb3210111989';
   const ESITLE = new Uint8Array([0xC0, 0x55, 0x02, 0x01, 0x00, 0x1A]);
   const alicilar = [];
-  let cihaz = null, kanal = null, hal = 'yok', tampon = [], sonSayac = null;
+  let cihaz = null, kanal = null, hepsi = false, hal = 'yok', tampon = [], sonSayac = null;
   const crc = d => { let c = 0xAA; for (const b of d) { c ^= b; for (let i = 0; i < 8; i++) c = c & 0x80 ? ((c << 1) ^ 0xA6) & 0xFF : (c << 1) & 0xFF; } return c; };
-  const metin = () => hal === 'bagli' ? 'METRE BAĞLI · tuşuna bas' : hal === 'baglaniyor' ? 'BAĞLANIYOR…' : cihaz ? 'METREYE YENİDEN BAĞLAN' : 'METREYE BAĞLAN';
+  const metin = () => hal === 'bagli' ? 'METRE BAĞLI · tuşuna bas' : hal === 'baglaniyor' ? 'BAĞLANIYOR…' : cihaz ? 'METREYE YENİDEN BAĞLAN' : hepsi ? 'LİSTEDE YOKSA: TÜM CİHAZLARI GÖSTER' : 'METREYE BAĞLAN';
   const dugme = () => navigator.bluetooth ? `<button type="button" class="metre-btn" data-metre="1" data-hal="${hal}"><i></i><span>${metin()}</span></button>` : '';
   function halYaz(h) {
     hal = h;
@@ -651,7 +651,7 @@ const Metre = (() => {
     if (hal !== 'yok') { if (hal === 'bagli') bildir('Metre bağlı. Metrenin tuşuna bas.'); return; }
     try {
       if (!cihaz) {
-        cihaz = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVIS] }, { namePrefix: 'GLM' }, { namePrefix: 'Bosch' }], optionalServices: [SERVIS] });
+        cihaz = await navigator.bluetooth.requestDevice(hepsi ? { acceptAllDevices: true, optionalServices: [SERVIS] } : { filters: [{ services: [SERVIS] }, { namePrefix: 'GLM' }, { namePrefix: 'Bosch' }], optionalServices: [SERVIS] });
         cihaz.addEventListener('gattserverdisconnected', () => { const b = hal === 'bagli'; kanal = null; halYaz('yok'); if (b) bildir('Metre bağlantısı koptu. Elle yazabilir ya da yeniden bağlanabilirsin.', true); });
       }
       halYaz('baglaniyor');
@@ -661,13 +661,19 @@ const Metre = (() => {
       kanal.addEventListener('characteristicvaluechanged', veri);
       await kanal.startNotifications();
       await kanal.writeValueWithResponse(ESITLE);
-      halYaz('bagli'); bildir('Metre bağlandı');
+      hepsi = false; halYaz('bagli'); bildir('Metre bağlandı');
     } catch (e) {
-      const ad = e && e.name;
+      const ad = (e && e.name) || 'Hata', secildi = !!cihaz;
       if (cihaz && cihaz.gatt.connected) cihaz.gatt.disconnect();
-      if (ad !== 'NotFoundError') console.error(e);
-      cihaz = null; kanal = null; halYaz('yok');
-      bildir(ad === 'NotFoundError' ? 'Metre seçilmedi. Metrenin Bluetooth\'u açık mı?' : ad === 'SecurityError' || ad === 'NotAllowedError' ? 'Bluetooth izni yok. Chrome\'a "Yakındaki cihazlar" iznini ver.' : 'Metreye bağlanamadı. MeasureOn açıksa kapat, metreyi kapatıp aç, yeniden dene.', true);
+      console.error(e);
+      let acik = true;
+      try { acik = await navigator.bluetooth.getAvailability(); } catch (x) { /* bilinmiyor */ }
+      cihaz = null; kanal = null; hepsi = true; halYaz('yok');
+      bildir(!acik ? 'Tabletin Bluetooth\'u kapalı ya da Chrome\'un izni yok.'
+        : ad === 'SecurityError' || ad === 'NotAllowedError' ? 'Bluetooth izni yok. Chrome\'a "Yakındaki cihazlar" iznini ver.'
+        : !secildi ? 'Metre seçilmedi. Listede yoksa düğmeye bir daha bas: tüm cihazlar görünür.'
+        : ad === 'NotFoundError' ? 'Seçilen cihaz Bosch metre değil. Listeden başka cihaz seç.'
+        : `Metreye bağlanamadı (${ad}). MeasureOn açıksa kapat, metreyi kapatıp aç, yeniden dene.`, true);
     }
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-metre]')) baglan(); });
@@ -853,7 +859,7 @@ function cizProjeler(k) {
   const liste = S.projeler.slice().sort((a, b) => (b.guncelleme || '').localeCompare(a.guncelleme || ''));
   k.innerHTML = `
     <div class="bas" style="padding:10px 14px">
-      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v23</span></span></div>
+      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v24</span></span></div>
     </div>
     <div class="govde">
       ${liste.length ? liste.map(p => `
@@ -3512,7 +3518,7 @@ async function yedekAl(p) {
     }
     fotolar.push({ ...f, veri });
   }
-  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v23', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
+  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v24', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
   sayfaKapat();
   const ad = `ABM-KESIF - ${((p && p.ad) || 'kesif').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)} - ${bugunMetni()}.json`;
   const yBlob = new Blob([JSON.stringify(yedek)], { type: 'application/json' });
