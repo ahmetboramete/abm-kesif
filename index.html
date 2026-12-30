@@ -859,7 +859,7 @@ function cizProjeler(k) {
   const liste = S.projeler.slice().sort((a, b) => (b.guncelleme || '').localeCompare(a.guncelleme || ''));
   k.innerHTML = `
     <div class="bas" style="padding:10px 14px">
-      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v25</span></span></div>
+      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v26</span></span></div>
     </div>
     <div class="govde">
       ${Metre.dugme()}
@@ -3120,7 +3120,24 @@ const Editor = (() => {
   }
   const alanYuzey = () => f.yuzey === 'Tavan' || f.yuzey === 'Zemin';
   const TUS_TUR = () => [['gen', alanYuzey() ? 'En' : 'Genişlik'], ['yuk', alanYuzey() ? 'Boy' : 'Yükseklik'], ['olcu', 'Ölçü'], ['kapi', 'Kapı'], ['pencere', 'Pencere']];
-  const varsayilanTur = () => f.gen == null ? 'gen' : f.yuk == null ? 'yuk' : 'olcu';
+  // Duvarda sıra: önce bütün duvarların genişliği. Yükseklik en son, mahal için bir kez ve elle seçilerek ölçülür.
+  const varsayilanTur = () => f.gen == null ? 'gen' : alanYuzey() && f.yuk == null ? 'yuk' : 'olcu';
+  function yukseklikYay(h) { // bir duvarda ölçülen yükseklik mahalin ve öbür duvarlarının yüksekliği olur
+    const i = S.mahaller.findIndex(x => x.id === f.mahalId); if (i < 0) return 0;
+    const eski = S.mahaller[i].h, ayni = x => eski != null && Math.abs(x - eski) < 0.0005;
+    S.mahaller[i] = { ...S.mahaller[i], h };
+    const mv = { ...S.mahaller[i] }; delete mv.id;
+    kaydet(`projeler/${S.pid}/mahaller/${f.mahalId}`, mv);
+    let n = 0;
+    S.fotolar.forEach((x, j) => {
+      if (x.id === f.id || x.mahalId !== f.mahalId || !duvarMi(x.yuzey) || egimli(x)) return;
+      if (x.yuk != null && !ayni(x.yuk)) return; // ayrıca ölçülmüş farklı yüksekliğe dokunma
+      S.fotolar[j] = { ...x, yuk: h };
+      const v = { ...S.fotolar[j] }; delete v.id;
+      kaydet(`projeler/${S.pid}/fotolar/${x.id}`, v); n++;
+    });
+    return n;
+  }
   const cmMetre = d => { const n = sayi(d); return n == null || n <= 0 ? null : Math.round(n * 10) / 1000; };
   function tusBaslik() {
     const ad = (TUS_TUR().find(x => x[0] === tus.tur) || [])[1] || 'Ölçü';
@@ -3229,10 +3246,12 @@ const Editor = (() => {
       const yakin = notlar.some(n => n.rol && n.rol !== tur && n.t === 'olcu' && Math.hypot((n.a[0] + n.b[0]) / 2 - p[0], (n.a[1] + n.b[1]) / 2 - p[1]) < Math.min(f.w, f.h) * 0.08);
       const q = yakin ? sinirla([p[0] + Math.min(f.w, f.h) * 0.12, p[1]]) : p;
       degistir(() => { notlar = notlar.filter(n => n.rol !== tur); notlar.push(olcuNotu(q, m, tur === 'yuk' && !alanYuzey(), tur, ad)); });
-      f[tur] = m; altBaslikYaz(); kaydetSimdi(); guncelle();
+      f[tur] = m;
+      const yayilan = tur === 'yuk' && duvarMi(f.yuzey) ? yukseklikYay(m) : 0;
+      altBaslikYaz(); kaydetSimdi(); guncelle();
       const sonraki = varsayilanTur();
       if (sonraki !== 'olcu' && sonraki !== tur) { tus.tur = sonraki; tus.adim = 0; tus.deger = ''; tusCiz(); bildir(`${ad} ${fmtO(m)} m kaydedildi`); }
-      else { tusKapat(); bildir(`${ad} ${fmtO(m)} m kaydedildi`); }
+      else { tusKapat(); bildir(`${ad} ${cmG(m)} cm kaydedildi${yayilan ? `, mahalin öbür ${yayilan} duvarına da yazıldı` : ''}`); }
       return;
     }
     if (tur === 'olcu') {
@@ -3519,7 +3538,7 @@ async function yedekAl(p) {
     }
     fotolar.push({ ...f, veri });
   }
-  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v25', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
+  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v26', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
   sayfaKapat();
   const ad = `ABM-KESIF - ${((p && p.ad) || 'kesif').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)} - ${bugunMetni()}.json`;
   const yBlob = new Blob([JSON.stringify(yedek)], { type: 'application/json' });
