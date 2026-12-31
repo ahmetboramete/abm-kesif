@@ -36,10 +36,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .kart-bas{display:flex;align-items:center;gap:8px;min-height:32px}
 .kart-bas b{font-family:var(--f-baslik);font-weight:700;font-size:22px}
 .kart-bas .olcu{flex-grow:1;font-size:14px;color:var(--gri);font-variant-numeric:tabular-nums}
+.alt-editor{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,.7fr);gap:8px}
+.alt-editor .btn{padding-left:6px;padding-right:6px;white-space:nowrap;gap:6px}
+@media (max-width:560px){.alt-editor .btn{font-size:15px}.alt-editor .btn svg{width:18px;height:18px}}
 .serit{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .serit .kucuk{height:48px;border-radius:5px;overflow:hidden;border:0;padding:0;background:#ddd;position:relative}
 .serit .kucuk img{width:100%;height:100%;object-fit:cover;display:block}
 .serit .kucuk i{position:absolute;left:2px;bottom:2px;background:var(--ink);color:var(--sari);font-style:normal;font-family:var(--f-baslik);font-weight:700;font-size:12px;padding:0 4px;border-radius:3px}
+.serit .ekle.sadece-foto{gap:3px;cursor:pointer;background:var(--sari);border-style:solid;font-family:var(--f-baslik);font-weight:700;font-size:11px;line-height:1.05}
 .serit .ekle{border:2px dashed var(--ink);background:transparent;display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .serit .kroki-kucuk{background-color:#fff;background-image:linear-gradient(#D9D9D3 1px,transparent 1px),linear-gradient(90deg,#D9D9D3 1px,transparent 1px);background-size:8px 8px;border:2px solid var(--ink)}
 .katman.kroki{background-color:#fff;background-image:linear-gradient(#E4E4DE 2px,transparent 2px),linear-gradient(90deg,#E4E4DE 2px,transparent 2px),linear-gradient(#F0F0EC 1px,transparent 1px),linear-gradient(90deg,#F0F0EC 1px,transparent 1px);background-size:100px 100px,100px 100px,20px 20px,20px 20px}
@@ -528,7 +532,7 @@ const IK = {
 const ikon = (ad, b = 24, k = 2.2) => `<svg width="${b}" height="${b}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k}" stroke-linecap="round" aria-hidden="true">${IK[ad] || ''}</svg>`;
 
 const VARSAYILAN_ADLAR = ['Salon', 'Yatak odası', 'Çocuk odası', 'Mutfak', 'Banyo', 'WC', 'Antre', 'Koridor', 'Balkon', 'Dükkan', 'Depo', 'Cephe'];
-const YUZEYLER_TEMEL = ['D1', 'D2', 'D3', 'D4', 'Tavan', 'Zemin', 'Diğer'];
+const YUZEYLER_TEMEL = ['D1', 'D2', 'D3', 'D4', 'Tavan', 'Zemin', 'Diğer', 'Genel'];
 const yuzeyAdi = y => (/^D\d+$/.test(y) ? 'Duvar ' + y.slice(1) : y);
 const duvarMi = y => /^D\d+$/.test(y);
 const egimli = f => f && f.yuk2 != null && f.yuk != null && Math.abs(f.yuk2 - f.yuk) > 0.001;
@@ -549,7 +553,52 @@ const mahal = id => S.mahaller.find(m => m.id === id) || null;
 const foto = id => S.fotolar.find(f => f.id === id) || null;
 const mahalSirali = () => S.mahaller.slice().sort((a, b) => (a.sira || 0) - (b.sira || 0) || (a.olusturma || '').localeCompare(b.olusturma || ''));
 function yuzeySira(y) { const i = YUZEYLER_TEMEL.indexOf(y); if (duvarMi(y)) return Number(y.slice(1)); return 100 + (i < 0 ? 50 : i); }
-const mahalFotolari = mid => S.fotolar.filter(f => f.mahalId === mid).sort((a, b) => yuzeySira(a.yuzey) - yuzeySira(b.yuzey) || (a.olusturma || '').localeCompare(b.olusturma || ''));
+const mahalFotolari = mid => S.fotolar.filter(f => f.mahalId === mid).sort((a, b) => yuzeySira(a.yuzey) - yuzeySira(b.yuzey) || (a.ek || 0) - (b.ek || 0) || (a.olusturma || '').localeCompare(b.olusturma || ''));
+/* Aynı yüzeyin başka açıdan fotoğrafı: ek = 1, 2, 3… Genel fotoğraf hiçbir duvara ait değildir: Genel 1, 2, 3… */
+const fotoAdi = f => f.yuzey === 'Genel' ? `Genel ${f.ek || 1}` : yuzeyAdi(f.yuzey) + (f.ek ? ` - ek ${f.ek}` : '');
+const fotoKod = f => f.yuzey === 'Genel' ? `Genel ${f.ek || 1}` : f.yuzey + (f.ek ? ` - ek ${f.ek}` : '');
+function ekNo(mid, y, haric) {
+  const l = S.fotolar.filter(x => x.mahalId === mid && x.yuzey === y && x.id !== haric);
+  if (y === 'Diğer' || (y !== 'Genel' && !l.length)) return null;
+  return l.reduce((a, x) => Math.max(a, x.ek || 0), 0) + 1;
+}
+const anaFoto = (mid, y) => mahalFotolari(mid).find(x => x.yuzey === y) || null;
+// Bir duvarın bütün açıları tek duvardır: genişlik çizgileri hepsinden toplanır, ölçü hepsinde aynı durur
+function duvarGrubu(f) {
+  const l = S.fotolar.filter(x => x.mahalId === f.mahalId && x.yuzey === f.yuzey && x.id !== f.id);
+  return duvarMi(f.yuzey) && (f.ek || l.some(x => x.ek)) ? l : [];
+}
+const genCizgi = l => (l || []).filter(n => n.t === 'olcu' && n.rol === 'gen' && n.deger > 0);
+const genToplam = l => Math.round(l.reduce((a, n) => a + n.deger, 0) * 10000) / 10000;
+function grubaYaz(l, d) {
+  l.forEach(x => {
+    const j = S.fotolar.findIndex(z => z.id === x.id); if (j < 0) return;
+    if (Object.keys(d).every(k => S.fotolar[j][k] === d[k])) return;
+    S.fotolar[j] = { ...S.fotolar[j], ...d };
+    const v = { ...S.fotolar[j] }; delete v.id;
+    kaydet(`projeler/${S.pid}/fotolar/${x.id}`, v);
+  });
+}
+// Ölçü numarası yüzey içinde sürer: D1'in 1, 2, 3…'ü, öbür açılarda da kaldığı yerden devam eder
+function numaraTamamla(mid, acik) {
+  const g = new Map();
+  mahalFotolari(mid).forEach(x => {
+    const k = x.yuzey === 'Genel' || x.yuzey === 'Diğer' ? x.id : x.yuzey;
+    if (!g.has(k)) g.set(k, []);
+    g.get(k).push(...((acik && acik.id === x.id ? acik.notlar : x.notlar) || []).filter(n => n.t === 'olcu'));
+  });
+  g.forEach(l => { let mx = l.reduce((a, n) => Math.max(a, n.no || 0), 0); l.forEach(n => { if (!n.no) n.no = ++mx; }); });
+}
+function olcuListesi(mid) { // metraj dosyasının altına: hangi numara kaç cm
+  numaraTamamla(mid);
+  const l = [];
+  mahalFotolari(mid).forEach(f => (f.notlar || []).filter(n => n.t === 'olcu').sort((a, b) => a.no - b.no).forEach(n => {
+    const alan = f.yuzey === 'Tavan' || f.yuzey === 'Zemin';
+    const ne = n.rol === 'gen' ? (alan ? 'en' : 'duvar genişliği') : n.rol === 'yuk' ? (alan ? 'boy' : 'yükseklik') : 'sadece ölçü';
+    l.push([`Ölçü ${fotoKod(f)} / no ${n.no}`, ne + (n.etiket && n.etiket.toLocaleLowerCase('tr') !== ne ? ` (${n.etiket})` : ''), n.deger != null ? cmG(n.deger) : '?', 'cm']);
+  }));
+  return l;
+}
 
 /* ===== Bildirim ===== */
 let bildirimZaman = null;
@@ -862,7 +911,7 @@ function cizProjeler(k) {
   const liste = S.projeler.slice().sort((a, b) => (b.guncelleme || '').localeCompare(a.guncelleme || ''));
   k.innerHTML = `
     <div class="bas" style="padding:10px 14px">
-      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v27</span></span></div>
+      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v28</span></span></div>
     </div>
     <div class="govde">
       ${Metre.dugme()}
@@ -963,8 +1012,9 @@ function cizProje(k) {
           </button>
           <div class="serit">
             <button type="button" class="kucuk plan-kucuk" data-plan="${esc(m.id)}" aria-label="${esc(m.ad)} planı">${m.plan && m.plan.kose && m.plan.kose.length > 1 ? planMiniSvg(m.plan, 40) : 'PLAN<br>ÇİZ'}</button>
-            ${fl.map(f => `<button type="button" class="kucuk${f.ref ? '' : ' kroki-kucuk'}" data-foto="${esc(f.id)}" aria-label="${esc(m.ad + ' ' + yuzeyAdi(f.yuzey))}">${Depo.fotoURLHizli(f.ref) ? `<img src="${esc(Depo.fotoURLHizli(f.ref))}" alt="">` : ''}<i>${esc(f.yuzey)}${(f.notlar || []).length ? ' · ' + f.notlar.length : ''}</i></button>`).join('')}
+            ${fl.map(f => `<button type="button" class="kucuk${f.ref ? '' : ' kroki-kucuk'}" data-foto="${esc(f.id)}" aria-label="${esc(m.ad + ' ' + fotoAdi(f))}">${Depo.fotoURLHizli(f.ref) ? `<img src="${esc(Depo.fotoURLHizli(f.ref))}" alt="">` : ''}<i>${esc(fotoKod(f).replace(' - ek ', ' ek'))}${(f.notlar || []).length ? ' · ' + f.notlar.length : ''}</i></button>`).join('')}
             <button type="button" class="kucuk ekle" data-foto-cek="${esc(m.id)}" aria-label="${esc(m.ad)} için fotoğraf ekle">${ikon('galeri', 22)}</button>
+            <label for="dosya-kamera" class="kucuk ekle sadece-foto" data-genel="${esc(m.id)}" role="button" tabindex="0" aria-label="${esc(m.ad)} için sadece fotoğraf çek">${ikon('kamera', 20)}<span>SADECE<br>FOTO</span></label>
           </div>
           <button type="button" class="kart-not" data-mahal-not="${esc(m.id)}">${ikon('defter', 20)}<span>${esc((m.not || '').split('\n').map(x => x.trim()).filter(Boolean).join(' · ') || ((m.detaylar || []).some(d => (d.cizgiler || []).length) ? 'Yazılı not yok' : 'Not ve detay çizimi yok'))}</span>${(m.detaylar || []).filter(d => (d.cizgiler || []).length).length ? `<b>${(m.detaylar || []).filter(d => (d.cizgiler || []).length).length} ÇİZİM</b>` : ''}</button>
         </div>`;
@@ -985,6 +1035,7 @@ function cizProje(k) {
     const mid = b.dataset.mahalNot;
     sayfaAc(`<div data-not-kok="1"></div>`, el => NotPanel.ac(el.querySelector('[data-not-kok]'), mid, { gomulu: true, kapat: () => { NotPanel.kapat(); sayfaKapat(); ciz(); } }));
   });
+  k.querySelectorAll('[data-genel]').forEach(b => b.addEventListener('click', () => { S.bekleyenFoto = { mid: b.dataset.genel, otomatik: true, y: 'Genel' }; const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; }));
   k.querySelectorAll('[data-foto-cek]').forEach(b => b.onclick = () => fotoKaynakSec(b.dataset.fotoCek || null));
   k.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => git('plan', { planMid: b.dataset.plan }));
   DriveSync.seritKur(k);
@@ -1131,11 +1182,13 @@ async function dosyaSecildi(e) {
   try { islenen = await fotoIsle(dosyalar[0]); }
   catch (err) { sayfaKapat(); bildir('Fotoğraf okunamadı. Başka bir fotoğraf dene.', true); return; }
   if (bf0.otomatik && bf0.mid && mahal(bf0.mid)) {
-    const m = mahal(bf0.mid), y = sonrakiDuvar(bf0.mid), v = yuzeyVarsayilanOlcu(m, y);
-    const fid = await fotoKaydet({ mid: bf0.mid, y, gen: v.gen, yuk: v.yuk, yuk2: null, bf: islenen });
+    const m = mahal(bf0.mid), y = bf0.y || sonrakiDuvar(bf0.mid), v = anaFoto(bf0.mid, y) || yuzeyVarsayilanOlcu(m, y);
+    const fid = await fotoKaydet({ mid: bf0.mid, y, gen: v.gen, yuk: v.yuk, yuk2: bf0.y ? v.yuk2 : null, bf: islenen });
     S.bekleyenFoto = null;
     sayfaKapat();
+    if (y === 'Genel') { git('proje'); bildir(`${fotoAdi(foto(fid))} kaydedildi`); return; }
     git('editor', { fid });
+    if (foto(fid).ek) { bildir(`${fotoAdi(foto(fid))} kaydedildi. İstersen bunun da üstüne ölçü al.`); return; }
     bildir(`${yuzeyAdi(y)} olarak kaydedildi. Ölçü için fotoğrafa dokun. Duvar yanlışsa: Yüzey.`);
     return;
   }
@@ -1148,6 +1201,7 @@ async function fotoKaydet({ mid, y, gen, yuk, yuk2, bf }) {
   if (ref) await Depo.fotoURL(ref);
   const fid = Depo.yeniId();
   const veri = { mahalId: mid, yuzey: y, gen: gen == null ? null : gen, yuk: yuk == null ? null : yuk, yuk2: yuk2 == null ? null : yuk2, ref, w: bf.w, h: bf.h, notlar: [], olusturma: new Date().toISOString() };
+  const ek = ekNo(mid, y); if (ek) veri.ek = ek;
   S.fotolar = S.fotolar.concat([{ id: fid, ...veri }]);
   Depo.yaz(`projeler/${S.pid}/fotolar/${fid}`, veri).catch(e => bildir(hataMetni(e), !e || e.code !== 'kuyrukta'));
   projeDokun();
@@ -1190,7 +1244,7 @@ function cokluSayfasi(mid0, liste) {
 }
 function sonrakiDuvar(mid) {
   const kullanilan = new Set(mahalFotolari(mid).map(f => f.yuzey));
-  for (let i = 1; i <= 12; i++) if (!kullanilan.has('D' + i)) return 'D' + i;
+  for (let i = 1; i <= 99; i++) if (!kullanilan.has('D' + i)) return 'D' + i;
   return 'Diğer';
 }
 function yuzeyVarsayilanOlcu(m, y) {
@@ -1211,7 +1265,7 @@ function yuzeySayfasi() {
     const yuzeyler = YUZEYLER_TEMEL.slice();
     if (mid) { const ekstra = mahalFotolari(mid).map(f => f.yuzey).filter(x => duvarMi(x) && !yuzeyler.includes(x)); ekstra.forEach(x => yuzeyler.splice(yuzeyler.indexOf('Tavan'), 0, x)); }
     if (duvarMi(y) && !yuzeyler.includes(y)) yuzeyler.splice(yuzeyler.indexOf('Tavan'), 0, y);
-    const v = yuzeyVarsayilanOlcu(m, y);
+    const v = (mid && anaFoto(mid, y)) || yuzeyVarsayilanOlcu(m, y);
     return `${sayfaBas(bf.kroki ? 'Kroki nereye ait?' : 'Bu fotoğraf nereye ait?')}
       ${bf.kroki ? '<div class="kroki-onizleme">BOŞ KROKİ SAYFASI</div>' : `<img src="${esc(bf.onizleme)}" alt="Çekilen fotoğraf" style="width:100%;max-height:170px;object-fit:contain;background:#2A2A27;border-radius:8px">`}
       <div class="alan"><span class="etiket">Mahal</span><div class="cipler">${mahaller.map(x => `<button type="button" class="cip" data-mid="${esc(x.id)}" aria-pressed="${x.id === mid}">${esc(x.ad)}</button>`).join('')}<button type="button" class="cip" data-yeni-mahal="1">${ikon('arti', 18)} Yeni</button></div></div>
@@ -1221,6 +1275,7 @@ function yuzeySayfasi() {
           <label class="alan" for="y-gen"><span class="not-kucuk">${duvarMi(y) ? 'GENİŞLİK' : 'EN'}</span><input id="y-gen" type="text" inputmode="decimal" placeholder="cm" value="${esc(cmG(v.gen))}"></label>
           <label class="alan" for="y-yuk"><span class="not-kucuk">${duvarMi(y) ? 'YÜKSEKLİK (SOL)' : 'BOY'}</span><input id="y-yuk" type="text" inputmode="decimal" placeholder="cm" value="${esc(cmG(v.yuk))}"></label>
         </div>
+        ${mid && duvarMi(y) && ekNo(mid, y) ? `<span class="not-kucuk">${esc(yuzeyAdi(y))} zaten var: bu fotoğraf onun başka açısı olur (ek ${ekNo(mid, y)}), metrajda ikinci kez sayılmaz.</span>` : ''}
         ${duvarMi(y) ? `<label class="alan" for="y-yuk2"><span class="not-kucuk">SAĞ YÜKSEKLİK · sadece eğimli duvarda (merdiven)</span><input id="y-yuk2" data-istege="1" type="text" inputmode="decimal" placeholder="Düz duvarda boş bırak"></label>` : ''}</div>` : ''}
       <button type="button" class="btn btn-siyah" data-tamam="1" ${mid ? '' : 'disabled style="opacity:.4"'}>${bf.kroki ? 'KAYDET VE ÇİZ' : 'KAYDET VE NOT AL'}</button>`;
   };
@@ -2088,6 +2143,7 @@ const DriveSync = (() => {
     const satir = [['Mahal', 'Kalem', 'Hesap', 'Miktar', 'Birim'].map(h).join(';')];
     satirlar.forEach(s => {
       s.kalemler.forEach(x => satir.push([s.mahal.ad, x.kalem, x.hesap, x.birim === 'adet' ? String(x.miktar) : fmt(x.miktar), x.birim].map(h).join(';')));
+      olcuListesi(s.mahal.id).forEach(x => satir.push([s.mahal.ad, ...x].map(h).join(';')));
       if (s.not) s.not.split('\n').map(x => x.trim()).filter(Boolean).forEach(x => satir.push([s.mahal.ad, 'Not', x, '', ''].map(h).join(';')));
     });
     return '﻿' + satir.join('\r\n');
@@ -2130,12 +2186,13 @@ const DriveSync = (() => {
         const b = await Depo.fotoBlob(f.ref);
         if (!b) continue;
         const m = mahal(f.mahalId);
-        const fid = await dosyaYaz(f.driveRef === f.ref ? f.driveId : null, `${dosyaAdi(m ? m.ad : 'mahal')} - ${f.yuzey} - ${f.id}.jpg`, b.type ? b : new Blob([b], { type: 'image/jpeg' }), d.fotoKlasorId);
+        const fid = await dosyaYaz(f.driveRef === f.ref ? f.driveId : null, `${dosyaAdi(m ? m.ad : 'mahal')} - ${fotoKod(f)} - ${f.id}.jpg`, b.type ? b : new Blob([b], { type: 'image/jpeg' }), d.fotoKlasorId);
         const v = { ...(foto(f.id) || f), driveId: fid, driveRef: f.ref }; delete v.id;
         const i = S.fotolar.findIndex(x => x.id === f.id); if (i >= 0) S.fotolar[i] = { id: f.id, ...v };
         await Depo.yaz(`projeler/${pid}/fotolar/${f.id}`, v).catch(() => {});
       }
       // ölçülü kopyalar: işaret (ölçü/not) içeren her sayfa için, işaretler değiştiyse yeniden
+      S.mahaller.forEach(m => numaraTamamla(m.id));
       for (const f of S.fotolar.slice()) {
         if (S.pid !== pid) break;
         const nl = f.notlar || [];
@@ -2147,7 +2204,7 @@ const DriveSync = (() => {
         try { b = await Editor.olculuBlob(f, nl); } catch (e) { b = null; }
         if (!b) continue;
         const m = mahal(f.mahalId);
-        const oid = await dosyaYaz(f.olculuId || null, `${dosyaAdi(m ? m.ad : 'mahal')} - ${f.yuzey} - ${f.id} - ölçülü.jpg`, b, d.fotoKlasorId);
+        const oid = await dosyaYaz(f.olculuId || null, `${dosyaAdi(m ? m.ad : 'mahal')} - ${fotoKod(f)} - ${f.id} - ölçülü.jpg`, b, d.fotoKlasorId);
         const v = { ...(foto(f.id) || f), olculuId: oid, olculuImza: imza }; delete v.id;
         const i = S.fotolar.findIndex(x => x.id === f.id); if (i >= 0) S.fotolar[i] = { id: f.id, ...v };
         await Depo.yaz(`projeler/${pid}/fotolar/${f.id}`, v).catch(() => {});
@@ -2521,12 +2578,13 @@ const Editor = (() => {
     const ayniFoto = f && f.id === foto_.id;
     f = { ...foto_ };
     if (!ayniFoto) { notlar = JSON.parse(JSON.stringify(f.notlar || [])); secili = null; gecmis = []; kirli = false; }
+    numaraTamamla(f.mahalId, { id: f.id, notlar });
     const m = mahal(f.mahalId);
     const fl = mahalFotolari(f.mahalId);
     k.innerHTML = `
       <div class="bas">
         <button class="ikon-btn" type="button" data-geri="1" aria-label="Mahallere dön">${ikon('geri', 26)}</button>
-        <div class="baslik"><b>${esc((m ? m.ad : 'Mahal') + ' · ' + yuzeyAdi(f.yuzey))}</b><span data-alt-baslik="1"></span></div>
+        <div class="baslik"><b>${esc((m ? m.ad : 'Mahal') + ' · ' + fotoAdi(f))}</b><span data-alt-baslik="1"></span></div>
         <button class="ikon-btn" type="button" data-paylas="1" aria-label="Ölçülü fotoğrafı paylaş">${ikon('paylas', 24)}</button>
         <button class="ikon-btn" type="button" data-not-ac="1" aria-label="Mahal notları ve çizimler">${ikon('defter', 24)}</button>
         <button class="ikon-btn" type="button" data-geri-al="1" aria-label="Geri al">${ikon('geriAl', 24)}</button>
@@ -2540,7 +2598,8 @@ const Editor = (() => {
         <div class="zoom"><button type="button" data-zoom="1.4" aria-label="Yakınlaştır">${ikon('zoomArti', 22)}</button><button type="button" data-zoom="0.7" aria-label="Uzaklaştır">${ikon('zoomEksi', 22)}</button><button type="button" data-sigdir="1" aria-label="Ekrana sığdır">${ikon('sigdir', 22)}</button></div>
       </div><aside class="mnot" data-mnot="1" hidden></aside></div>
       <div class="bilgi" data-bilgi="1"></div>
-      <div class="alt" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)">
+      <div class="alt alt-editor">
+        <label for="dosya-kamera" class="btn" data-baska-aci="1" role="button" tabindex="0" style="cursor:pointer">${ikon('kamera', 22)} ${f.yuzey === 'Genel' ? 'BİR GENEL DAHA' : 'BAŞKA AÇI'}</label>
         ${f.ref ? `<label for="dosya-kamera" class="btn btn-sari" data-sonraki="1" role="button" tabindex="0" style="cursor:pointer">${ikon('kamera', 24)} SONRAKİ DUVAR</label>` : `<button type="button" class="btn btn-sari" data-sonraki-kroki="1">${ikon('kalem', 24)} SONRAKİ KROKİ</button>`}
         <button type="button" class="btn btn-siyah" data-bitti="1">BİTTİ</button>
       </div>`;
@@ -2553,6 +2612,7 @@ const Editor = (() => {
     if (f.ref) Depo.fotoURL(f.ref).then(u => { if (u) el.img.src = u; });
     k.querySelector('[data-geri]').onclick = () => git('proje');
     k.querySelector('[data-bitti]').onclick = () => git('proje');
+    k.querySelector('[data-baska-aci]').addEventListener('click', () => { if (kirli) kaydetSimdi(); S.bekleyenFoto = { mid: f.mahalId, otomatik: true, y: f.yuzey }; const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; });
     const sonr = k.querySelector('[data-sonraki]');
     if (sonr) sonr.addEventListener('click', () => { if (kirli) kaydetSimdi(); S.bekleyenFoto = { mid: f.mahalId, otomatik: true }; const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; });
     const sonrK = k.querySelector('[data-sonraki-kroki]');
@@ -2612,7 +2672,8 @@ const Editor = (() => {
   function disGuncelleme(yeni) {
     if (!f || !yeni || yeni.id !== f.id) return;
     if (kirli || kayitZaman) return;
-    if (JSON.stringify(yeni.notlar || []) === JSON.stringify(notlar) && yeni.yuzey === f.yuzey && yeni.gen === f.gen && yeni.yuk === f.yuk) return;
+    numaraTamamla(f.mahalId);
+    if (JSON.stringify(yeni.notlar || []) === JSON.stringify(notlar) && yeni.yuzey === f.yuzey && yeni.ek === f.ek && yeni.gen === f.gen && yeni.yuk === f.yuk) return;
     f = { ...yeni }; notlar = JSON.parse(JSON.stringify(f.notlar || [])); secili = null;
     guncelle();
   }
@@ -2645,6 +2706,15 @@ const Editor = (() => {
     return `<g><rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${3 * u()}" fill="${secik ? '#FFFFFF' : '#FFC20E'}" stroke="#121212" stroke-width="${1.6 * u()}"/>
       <text x="${x}" y="${y + fs * 0.35}" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" font-size="${fs}" fill="#121212">${esc(metin)}</text></g>`;
   }
+  // Ölçü numarası siyah kutuda, değeri yanında sarıda
+  function etiketNo(x, y, no, metin, secik) {
+    if (!no) return etiket(x, y, metin, secik);
+    const fs = 15 * u(), p = 5 * u(), h = fs + p * 2, nm = String(no);
+    const w1 = Math.max(h * 0.8, nm.length * 0.58 * fs + p * 2), w2 = metin.length * 0.58 * fs + p * 2, x0 = x - (w1 + w2) / 2;
+    const yz = (cx, t, r) => `<text x="${cx}" y="${y + fs * 0.35}" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" font-size="${fs}" fill="${r}">${esc(t)}</text>`;
+    return `<g><rect x="${x0}" y="${y - h / 2}" width="${w1 + w2}" height="${h}" rx="${3 * u()}" fill="${secik ? '#FFFFFF' : '#FFC20E'}" stroke="#121212" stroke-width="${1.6 * u()}"/>
+      <rect x="${x0}" y="${y - h / 2}" width="${w1}" height="${h}" rx="${3 * u()}" fill="#121212"/>${yz(x0 + w1 / 2, nm, '#FFC20E')}${yz(x0 + w1 + w2 / 2, metin, '#121212')}</g>`;
+  }
   const cizgi = (d, secik) => `<path d="${d}" fill="none" stroke="#121212" stroke-width="${6 * u()}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${secik ? '#FFFFFF' : '#FFC20E'}" stroke-width="${3 * u()}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const SEMBOL_CIZIM = {
     priz: '<path d="M-3 -4v8M3 -4v8"/>', anahtar: '<rect x="-4" y="-5" width="8" height="10" rx="1"/><path d="M0 -3v4"/>',
@@ -2657,7 +2727,7 @@ const Editor = (() => {
     if (n.t === 'olcu') {
       const [ax, ay] = n.a, [bx, by] = n.b;
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, nx = -dy / L * 9 * u(), ny = dx / L * 9 * u();
-      return `<g data-i="${i}">${cizgi(`M${ax} ${ay}L${bx} ${by}M${ax - nx} ${ay - ny}L${ax + nx} ${ay + ny}M${bx - nx} ${by - ny}L${bx + nx} ${by + ny}`, sc)}${etiket((ax + bx) / 2, (ay + by) / 2, (n.parca ? `P${n.parca.p} ${n.parca.rol === 'en' ? 'en' : 'boy'} ` : '') + (n.v ? n.v : '?'), sc)}</g>`;
+      return `<g data-i="${i}">${cizgi(`M${ax} ${ay}L${bx} ${by}M${ax - nx} ${ay - ny}L${ax + nx} ${ay + ny}M${bx - nx} ${by - ny}L${bx + nx} ${by + ny}`, sc)}${etiketNo((ax + bx) / 2, (ay + by) / 2, n.no, (n.parca ? `P${n.parca.p} ${n.parca.rol === 'en' ? 'en' : 'boy'} ` : '') + (n.v ? n.v : '?'), sc)}</g>`;
     }
     if (n.t === 'bosluk') {
       const [x, y, w, h] = n.r;
@@ -2722,14 +2792,14 @@ const Editor = (() => {
       const y = yuzeyNet();
       const say = { olcu: 0, bosluk: 0, not: 0, sembol: 0, kalem: 0 };
       notlar.forEach(x => { say[x.t] = (say[x.t] || 0) + 1; });
-      el.bilgi.innerHTML = `<span class="metin"><b>${esc(yuzeyAdi(f.yuzey))} ${y ? '· net ' + fmt(y.net) + ' m²' : ''}</b>
+      el.bilgi.innerHTML = `<span class="metin"><b>${esc(fotoAdi(f))} ${y ? '· net ' + fmt(y.net) + ' m²' : ''}</b>
         <span>${y ? `${yuzeyHesapMetni(f)} = ${fmt(y.brut)}${y.dus ? ' − boşluk ' + fmt(y.dus) : ''} · ` : 'Yüzey ölçüsü girilmedi · '}${say.olcu} ölçü, ${say.bosluk} boşluk, ${say.not} not</span></span>
         <button type="button" class="btn btn-kucuk" data-yuzey="1" style="min-height:48px;font-size:16px">${ikon('duzenle', 18)} Yüzey</button>`;
       el.bilgi.querySelector('[data-yuzey]').onclick = yuzeySayfasiDuzenle;
       return;
     }
     let kod = '', b = '', a = '';
-    if (n.t === 'olcu') { kod = 'Ö'; b = `Ölçü ${n.v || '?'}${n.v ? ' m' : ''}`; a = n.etiket || 'Uzunluk'; }
+    if (n.t === 'olcu') { kod = String(n.no || 'Ö'); b = `Ölçü ${n.v || '?'}${n.v ? ' m' : ''}`; a = n.etiket || 'Uzunluk'; }
     if (n.t === 'bosluk') { const t = BOSLUK_TUR[n.tur] || BOSLUK_TUR.pencere; kod = n.kod || t.kod; b = `${t.ad} ${n.gen != null ? fmt(n.gen) : '?'} × ${n.yuk != null ? fmt(n.yuk) : '?'}`; a = [n.sol != null ? 'soldan ' + fmt(n.sol) : 'soldan ?', (n.tur === 'pencere' || n.tur === 'balkon') && n.den != null ? 'denizlik ' + fmt(n.den) : '', n.dusBoya !== false ? 'boyadan düşülür' : 'boyadan düşülmez'].filter(Boolean).join(' · '); }
     if (n.t === 'not') { kod = 'N'; b = n.metin || 'Not'; a = 'Not'; }
     if (n.t === 'sembol') { kod = 'S'; b = SEMBOLLER[n.s] || 'Sembol'; a = 'Sembol'; }
@@ -2748,6 +2818,7 @@ const Editor = (() => {
     gecmis.push(eski);
     if (gecmis.length > 60) gecmis.shift();
     fn();
+    numaraTamamla(f.mahalId, { id: f.id, notlar });
     rolUygula(JSON.parse(eski));
     kirli = true;
     kaydetGecikmeli();
@@ -2765,7 +2836,11 @@ const Editor = (() => {
     const al = (l, rol) => l.filter(n => n.t === 'olcu' && n.rol === rol && n.deger > 0);
     const eg = al(eski, 'gen'), yg = al(notlar, 'gen'), ey = al(eski, 'yuk'), yy = al(notlar, 'yuk');
     const top = l => Math.round(l.reduce((a, n) => a + n.deger, 0) * 10000) / 10000;
-    if ((eg.length || yg.length) && (eg.length !== yg.length || top(eg) !== top(yg))) f.gen = yg.length ? top(yg) : null;
+    if ((eg.length || yg.length) && (eg.length !== yg.length || top(eg) !== top(yg))) {
+      const gr = duvarGrubu(f), hepsi = yg.concat(...gr.map(x => genCizgi(x.notlar)));
+      f.gen = hepsi.length ? genToplam(hepsi) : null;
+      grubaYaz(gr, { gen: f.gen });
+    }
     const e = ey.length ? ey[ey.length - 1].deger : null; let y = yy.length ? yy[yy.length - 1].deger : null;
     if (e !== y) {
       if (y == null && duvarMi(f.yuzey)) { // öbür duvarda ölçülmüş yükseklik varsa o geçerli kalır
@@ -2995,13 +3070,14 @@ const Editor = (() => {
     const yan = Math.abs(n.b[0] - n.a[0]) >= Math.abs(n.b[1] - n.a[1]);
     if (i == null && rolVar) { // yatay çizgi genişlik, dik çizgi yükseklik diye seçili gelir; yan yana duvarda son seçim sürer
       const dx = Math.abs(n.b[0] - n.a[0]), dy = Math.abs(n.b[1] - n.a[1]), m = mahal(f.mahalId);
-      if (yan) rol = alanYuzey() ? (f.gen == null ? 'gen' : '') : f.gen == null ? 'gen' : sonYatay.fid === f.id ? sonYatay.rol : 'gen';
+      if (yan && f.ek && f.gen != null && sonYatay.fid !== f.id) rol = ''; // başka açı: aynı genişlik ikinci kez toplanmasın
+      else if (yan) rol = alanYuzey() ? (f.gen == null ? 'gen' : '') : f.gen == null ? 'gen' : sonYatay.fid === f.id ? sonYatay.rol : 'gen';
       else if (dy > 2 * dx && f.yuk == null && (alanYuzey() || !m || m.h == null)) rol = 'yuk';
     }
     const oneriler = [];
     if (f.gen != null) oneriler.push([cmG(f.gen), duvarMi(f.yuzey) ? 'duvar genişliği' : 'en']);
     if (f.yuk != null) oneriler.push([cmG(f.yuk), duvarMi(f.yuzey) ? 'yükseklik' : 'boy']);
-    sayfaAc(`${sayfaBas(i == null ? 'Ölçü' : 'Ölçüyü düzenle')}
+    sayfaAc(`${sayfaBas(i == null ? 'Ölçü' : `Ölçü ${n.no || ''}`)}
       <label class="alan" for="o-v"><span class="etiket">Ölçü (cm)</span><input id="o-v" type="text" inputmode="decimal" placeholder="Örn. 385" value="${esc(n.deger != null ? cmG(n.deger) : '')}"></label>
       ${oneriler.length ? `<div class="cipler">${oneriler.map(([v, ad]) => `<button type="button" class="cip" data-oneri="${esc(v)}">${esc(v)} cm · ${esc(ad)}</button>`).join('')}</div>` : ''}
       ${rolVar ? `<div class="alan"><span class="etiket">Bu ölçü ne?</span>
@@ -3021,9 +3097,9 @@ const Editor = (() => {
           s_.querySelectorAll('[data-rol]').forEach(x => x.setAttribute('aria-pressed', x.dataset.rol === rol));
           s_.querySelectorAll('[data-kiris]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.kiris === '1') === kiris));
           const yer = s_.querySelector('[data-yuk-yer]'); if (yer) yer.hidden = rol !== 'yuk';
-          const baska = notlar.filter((x, j) => j !== i && x.t === 'olcu' && x.rol === 'gen' && x.deger > 0).reduce((a, x) => a + x.deger, 0);
+          const gr = duvarGrubu(f), baska = genToplam(genCizgi(notlar.filter((x, j) => j !== i)).concat(...gr.map(x => genCizgi(x.notlar))));
           s_.querySelector('[data-rol-not]').textContent = rol === '' ? 'Fotoğrafta yazar, metraja girmez.'
-            : rol === 'gen' ? (baska && !alanYuzey() ? `Metraja girer. Bu fotoğrafta duvar toplamı: ${cmG(baska)}${cmOku(inp.value) > 0 ? ` + ${cmG(cmOku(inp.value))} = ${cmG(Math.round((baska + cmOku(inp.value)) * 10000) / 10000)}` : ''} cm` : 'Metraja girer.')
+            : rol === 'gen' ? (baska && !alanYuzey() ? `Metraja girer. ${gr.length ? 'Bu duvarın bütün fotoğraflarında toplam' : 'Bu fotoğrafta duvar toplamı'}: ${cmG(baska)}${cmOku(inp.value) > 0 ? ` + ${cmG(cmOku(inp.value))} = ${cmG(Math.round((baska + cmOku(inp.value)) * 10000) / 10000)}` : ''} cm` : 'Metraja girer.')
             : alanYuzey() ? 'Metraja girer.' : kiris ? 'Fotoğrafta "kiriş altı" yazar, metraja girmez.' : 'Mahalin yüksekliği olur, öbür duvarlara da yazılır.';
         };
         s_.querySelectorAll('[data-rol]').forEach(b => b.onclick = () => { rol = b.dataset.rol; kiris = false; rolYaz(); });
@@ -3126,7 +3202,7 @@ const Editor = (() => {
       const liste = YUZEYLER_TEMEL.slice();
       mahalFotolari(f.mahalId).map(x => x.yuzey).filter(x => duvarMi(x) && !liste.includes(x)).forEach(x => liste.splice(liste.indexOf('Tavan'), 0, x));
       if (duvarMi(y) && !liste.includes(y)) liste.splice(liste.indexOf('Tavan'), 0, y);
-      const v = y === f.yuzey ? { gen: f.gen, yuk: f.yuk } : yuzeyVarsayilanOlcu(m, y);
+      const v = y === f.yuzey ? { gen: f.gen, yuk: f.yuk } : anaFoto(f.mahalId, y) || yuzeyVarsayilanOlcu(m, y);
       return `${sayfaBas('Yüzey bilgisi')}
         <div class="alan"><span class="etiket">Yüzey · ölçüler cm</span><div class="cipler">${liste.map(x => `<button type="button" class="cip" data-y="${esc(x)}" aria-pressed="${x === y}">${esc(yuzeyAdi(x))}</button>`).join('')}<button type="button" class="cip" data-duvar-ekle="1">${ikon('arti', 18)} Duvar</button></div></div>
         <div class="izgara2">
@@ -3134,6 +3210,7 @@ const Editor = (() => {
           <label class="alan" for="yd-yuk"><span class="not-kucuk">${duvarMi(y) ? 'YÜKSEKLİK (SOL)' : 'BOY'}</span><input id="yd-yuk" type="text" inputmode="decimal" placeholder="cm" value="${esc(cmG(v.yuk))}"></label>
         </div>
         ${duvarMi(y) ? `<label class="alan" for="yd-yuk2"><span class="not-kucuk">SAĞ YÜKSEKLİK · sadece eğimli duvarda (merdiven)</span><input id="yd-yuk2" data-istege="1" type="text" inputmode="decimal" placeholder="Düz duvarda boş bırak" value="${esc(y === f.yuzey ? cmG(f.yuk2) : '')}"></label>` : ''}
+        ${y !== f.yuzey && duvarMi(y) && ekNo(f.mahalId, y, f.id) ? `<span class="not-kucuk">${esc(yuzeyAdi(y))} zaten var: bu fotoğraf onun başka açısı olur (ek ${ekNo(f.mahalId, y, f.id)}), metrajda ikinci kez sayılmaz.</span>` : ''}
         <button type="button" class="btn btn-siyah" data-kaydet="1">KAYDET</button>`;
     };
     const kur = s_ => {
@@ -3141,7 +3218,17 @@ const Editor = (() => {
       s_.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { y = b.dataset.y; sayfaAc(html(), kur); });
       s_.querySelector('[data-duvar-ekle]').onclick = () => { let n = 5; const kul = new Set(mahalFotolari(f.mahalId).map(x => x.yuzey)); while (kul.has('D' + n)) n++; y = 'D' + n; sayfaAc(html(), kur); };
       s_.querySelector('[data-kaydet]').onclick = () => {
+        const eskiGrup = y !== f.yuzey ? duvarGrubu(f) : [], degisti = y !== f.yuzey;
+        if (degisti) { const e = ekNo(f.mahalId, y, f.id); if (e) f.ek = e; else delete f.ek; notlar.forEach(n => { delete n.no; }); }
         f.yuzey = y; f.gen = cmOku(s_.querySelector('#yd-gen').value); f.yuk = cmOku(s_.querySelector('#yd-yuk').value); f.yuk2 = s_.querySelector('#yd-yuk2') ? cmOku(s_.querySelector('#yd-yuk2').value) : null;
+        if (degisti && genCizgi(notlar).length && eskiGrup.length) { const l = genCizgi([].concat(...eskiGrup.map(x => x.notlar || []))); grubaYaz(eskiGrup, { gen: l.length ? genToplam(l) : null }); }
+        const gr = duvarGrubu(f);
+        if (gr.length) {
+          // sonradan bağlanan fotoğrafın genişlik çizgisi sade ölçü olur: aynı duvar iki kez toplanmasın, kutuda görünen genişlik geçerli kalsın
+          if (degisti && f.gen != null) genCizgi(notlar).forEach(n => { delete n.rol; });
+          grubaYaz(gr, { gen: f.gen, yuk: f.yuk, yuk2: f.yuk2 });
+        }
+        if (degisti) { const eskiF = foto(f.id); if (eskiF) eskiF.yuzey = y; numaraTamamla(f.mahalId, { id: f.id, notlar }); }
         sayfaKapat(); kaydetSimdi(); ac(el.k, { id: f.id, ...f });
       };
     };
@@ -3156,9 +3243,10 @@ const Editor = (() => {
         s_.querySelector('[data-yuzey]').onclick = yuzeySayfasiDuzenle;
         s_.querySelector('[data-sil]').onclick = async () => {
           if (!(await onayIste(f.ref ? 'Bu fotoğraf ve üzerindeki tüm notlar silinecek.' : 'Bu kroki sayfası ve üzerindeki tüm ölçü ve notlar silinecek.'))) return;
-          const fid = f.id, ref = f.ref;
+          const fid = f.id, ref = f.ref, gr = duvarGrubu(f), vardi = genCizgi(notlar).length;
           kirli = false; clearTimeout(kayitZaman); kayitZaman = null;
           S.fotolar = S.fotolar.filter(x => x.id !== fid);
+          if (vardi && gr.length) { const l = genCizgi([].concat(...gr.map(x => x.notlar || []))); grubaYaz(gr, { gen: l.length ? genToplam(l) : null }); }
           git('proje');
           await Depo.fotoSil(ref);
           await Depo.sil(`projeler/${S.pid}/fotolar/${fid}`).catch(e => bildir(hataMetni(e), true));
@@ -3303,7 +3391,7 @@ const Editor = (() => {
       const yakin = notlar.some(n => n.rol && n.rol !== tur && n.t === 'olcu' && Math.hypot((n.a[0] + n.b[0]) / 2 - p[0], (n.a[1] + n.b[1]) / 2 - p[1]) < Math.min(f.w, f.h) * 0.08);
       const q = yakin ? sinirla([p[0] + Math.min(f.w, f.h) * 0.12, p[1]]) : p;
       degistir(() => { notlar = notlar.filter(n => n.rol !== tur); notlar.push(olcuNotu(q, m, tur === 'yuk' && !alanYuzey(), tur, ad)); });
-      f[tur] = m;
+      if (tur !== 'gen' || !duvarGrubu(f).length) f[tur] = m;
       const yayilan = tur === 'yuk' && duvarMi(f.yuzey) ? yukseklikYay(m) : 0;
       altBaslikYaz(); kaydetSimdi(); guncelle();
       const sonraki = varsayilanTur();
@@ -3349,7 +3437,7 @@ const Editor = (() => {
     let blob;
     try { blob = await olculuBlob(f, notlar); } catch (e) { bildir('Fotoğraf hazırlanamadı', true); return; }
     const m = mahal(f.mahalId), p = S.projeler.find(x => x.id === S.pid);
-    const ad = `${[(p && p.ad) || 'Keşif', m ? m.ad : '', f.yuzey].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g, '')} - ölçülü.jpg`;
+    const ad = `${[(p && p.ad) || 'Keşif', m ? m.ad : '', fotoKod(f)].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g, '')} - ölçülü.jpg`;
     const dosya = new File([blob], ad, { type: 'image/jpeg' });
     if (navigator.canShare && navigator.canShare({ files: [dosya] })) {
       try { await navigator.share({ files: [dosya], title: ad }); return; }
@@ -3447,7 +3535,7 @@ function metrajHesapla() {
       kalemler.push({ kalem: 'Süpürgelik', hesap: `2×(${fmt(m.en)}+${fmt(m.boy)})${kesen ? ' − kapı/açıklık ' + fmt(kesen) : ''}`, miktar: sup, birim: 'mt' });
       toplam.supurgelik += sup;
     } else {
-      fl.filter(f => (f.yuzey === 'Tavan' || f.yuzey === 'Zemin') && f.gen != null && f.yuk != null).forEach(f => {
+      fl.filter(f => (f.yuzey === 'Tavan' || f.yuzey === 'Zemin') && !(f.ek && fl.some(x => x.yuzey === f.yuzey && !x.ek)) && f.gen != null && f.yuk != null).forEach(f => {
         const a = f.gen * f.yuk;
         kalemler.push({ kalem: f.yuzey + ' alanı', hesap: `${fmt(f.gen)}×${fmt(f.yuk)}`, miktar: a, birim: 'm²' });
         if (f.yuzey === 'Tavan') toplam.tavan += a; else toplam.zemin += a;
@@ -3552,6 +3640,7 @@ async function csvIndir(p, satirlar) {
   const satir = [['Mahal', 'Kalem', 'Hesap', 'Miktar', 'Birim'].map(h).join(';')];
   satirlar.forEach(s => {
     s.kalemler.forEach(x => satir.push([s.mahal.ad, x.kalem, x.hesap, x.birim === 'adet' ? String(x.miktar) : fmt(x.miktar), x.birim].map(h).join(';')));
+    olcuListesi(s.mahal.id).forEach(x => satir.push([s.mahal.ad, ...x].map(h).join(';')));
     if (s.not) s.not.split('\n').map(x => x.trim()).filter(Boolean).forEach(x => satir.push([s.mahal.ad, 'Not', x, '', ''].map(h).join(';')));
     if (s.detaySay) satir.push([s.mahal.ad, 'Not', s.detaySay + ' detay çizimi (uygulamada)', '', ''].map(h).join(';'));
   });
@@ -3595,7 +3684,7 @@ async function yedekAl(p) {
     }
     fotolar.push({ ...f, veri });
   }
-  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v27', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
+  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v28', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
   sayfaKapat();
   const ad = `ABM-KESIF - ${((p && p.ad) || 'kesif').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)} - ${bugunMetni()}.json`;
   const yBlob = new Blob([JSON.stringify(yedek)], { type: 'application/json' });
