@@ -53,6 +53,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .tus-ekran.metreden{outline:4px solid #1E9E4A}
 .tus-ust .tus-baslik{flex-grow:1;font-family:var(--f-baslik);font-weight:700;font-size:20px;text-transform:uppercase}
 .tus-turler{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.olcu-rol .cip{justify-content:center;padding:0 6px;min-height:52px;text-align:center;line-height:1.1}
+.olcu-parca summary{cursor:pointer;padding:8px 0}
+[data-yuk-yer][hidden]{display:none}
 .tus-turler .cip{justify-content:center;padding:0 4px;font-size:15px;min-height:42px}
 .tus-ekran{display:flex;align-items:baseline;justify-content:space-between;gap:10px;border:2px solid var(--ink);border-radius:10px;background:var(--sari-acik);padding:4px 14px;min-height:62px}
 .tus-ekran b{font-family:var(--f-baslik);font-weight:700;font-size:40px;font-variant-numeric:tabular-nums;line-height:1.2}
@@ -859,7 +862,7 @@ function cizProjeler(k) {
   const liste = S.projeler.slice().sort((a, b) => (b.guncelleme || '').localeCompare(a.guncelleme || ''));
   k.innerHTML = `
     <div class="bas" style="padding:10px 14px">
-      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v26</span></span></div>
+      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v27</span></span></div>
     </div>
     <div class="govde">
       ${Metre.dugme()}
@@ -2741,17 +2744,37 @@ const Editor = (() => {
 
   /* --- değişiklik ve kayıt --- */
   function degistir(fn) {
-    gecmis.push(JSON.stringify(notlar));
+    const eski = JSON.stringify(notlar);
+    gecmis.push(eski);
     if (gecmis.length > 60) gecmis.shift();
     fn();
+    rolUygula(JSON.parse(eski));
     kirli = true;
     kaydetGecikmeli();
     guncelle();
   }
   function geriAl() {
     if (!gecmis.length) return;
+    const eski = notlar;
     notlar = JSON.parse(gecmis.pop());
+    rolUygula(eski);
     secili = null; kirli = true; kaydetGecikmeli(); guncelle();
+  }
+  // Çizgide seçilen anlam (duvar genişliği / yükseklik) fotoğrafın ölçüsüne, oradan metraja geçer; çizgi silinirse geri çekilir
+  function rolUygula(eski) {
+    const al = (l, rol) => l.filter(n => n.t === 'olcu' && n.rol === rol && n.deger > 0);
+    const eg = al(eski, 'gen'), yg = al(notlar, 'gen'), ey = al(eski, 'yuk'), yy = al(notlar, 'yuk');
+    const top = l => Math.round(l.reduce((a, n) => a + n.deger, 0) * 10000) / 10000;
+    if ((eg.length || yg.length) && (eg.length !== yg.length || top(eg) !== top(yg))) f.gen = yg.length ? top(yg) : null;
+    const e = ey.length ? ey[ey.length - 1].deger : null; let y = yy.length ? yy[yy.length - 1].deger : null;
+    if (e !== y) {
+      if (y == null && duvarMi(f.yuzey)) { // öbür duvarda ölçülmüş yükseklik varsa o geçerli kalır
+        S.fotolar.forEach(x => { if (x.id !== f.id && x.mahalId === f.mahalId && duvarMi(x.yuzey)) al(x.notlar || [], 'yuk').forEach(n => { y = n.deger; }); });
+      }
+      f.yuk = y;
+      if (duvarMi(f.yuzey)) yukseklikYay(y);
+    }
+    altBaslikYaz();
   }
   function kaydetGecikmeli() { clearTimeout(kayitZaman); kayitZaman = setTimeout(kaydetSimdi, 700); }
   function kaydetSimdi() {
@@ -2965,21 +2988,48 @@ const Editor = (() => {
   function ekleVeyaYaz(n, i) {
     degistir(() => { if (i == null) { notlar.push(n); secili = null; } else notlar[i] = n; });
   }
+  let sonYatay = { fid: null, rol: 'gen' }; // bu fotoğrafta yatay çizgi için en son yapılan seçim
   function olcuSayfasi(n, i) {
+    const rolVar = duvarMi(f.yuzey) || alanYuzey();
+    let rol = n.rol || '', kiris = false;
+    const yan = Math.abs(n.b[0] - n.a[0]) >= Math.abs(n.b[1] - n.a[1]);
+    if (i == null && rolVar) { // yatay çizgi genişlik, dik çizgi yükseklik diye seçili gelir; yan yana duvarda son seçim sürer
+      const dx = Math.abs(n.b[0] - n.a[0]), dy = Math.abs(n.b[1] - n.a[1]), m = mahal(f.mahalId);
+      if (yan) rol = alanYuzey() ? (f.gen == null ? 'gen' : '') : f.gen == null ? 'gen' : sonYatay.fid === f.id ? sonYatay.rol : 'gen';
+      else if (dy > 2 * dx && f.yuk == null && (alanYuzey() || !m || m.h == null)) rol = 'yuk';
+    }
     const oneriler = [];
     if (f.gen != null) oneriler.push([cmG(f.gen), duvarMi(f.yuzey) ? 'duvar genişliği' : 'en']);
     if (f.yuk != null) oneriler.push([cmG(f.yuk), duvarMi(f.yuzey) ? 'yükseklik' : 'boy']);
     sayfaAc(`${sayfaBas(i == null ? 'Ölçü' : 'Ölçüyü düzenle')}
       <label class="alan" for="o-v"><span class="etiket">Ölçü (cm)</span><input id="o-v" type="text" inputmode="decimal" placeholder="Örn. 385" value="${esc(n.deger != null ? cmG(n.deger) : '')}"></label>
       ${oneriler.length ? `<div class="cipler">${oneriler.map(([v, ad]) => `<button type="button" class="cip" data-oneri="${esc(v)}">${esc(v)} cm · ${esc(ad)}</button>`).join('')}</div>` : ''}
-      <label class="alan" for="o-e"><span class="etiket">Açıklama (isteğe bağlı)</span><input id="o-e" class="yazi" type="text" placeholder="Örn. kiriş altı, niş derinliği" value="${esc(n.etiket || '')}"></label>
-      <div class="alan"><span class="etiket">Alan hesabına kat <span style="font-weight:500;text-transform:none">· aynı parçanın eni × boyu metraja alan olarak girer</span></span>
+      ${rolVar ? `<div class="alan"><span class="etiket">Bu ölçü ne?</span>
+        <div class="izgara3 olcu-rol">${[['gen', alanYuzey() ? 'En' : 'Duvar genişliği'], ['yuk', alanYuzey() ? 'Boy' : 'Yükseklik'], ['', 'Sadece ölçü']].map(([a, ad]) => `<button type="button" class="cip" data-rol="${a}" aria-pressed="${rol === a}">${ad}</button>`).join('')}</div>
+        ${alanYuzey() ? '' : `<div class="cipler" data-yuk-yer="1"${rol === 'yuk' ? '' : ' hidden'}><button type="button" class="cip" data-kiris="0" aria-pressed="true">Tavana kadar</button><button type="button" class="cip" data-kiris="1" aria-pressed="false">Kiriş altına kadar</button></div>`}
+        <span class="not-kucuk" data-rol-not="1"></span></div>` : ''}
+      <label class="alan" for="o-e"><span class="etiket">Açıklama (isteğe bağlı)</span><input id="o-e" class="yazi" type="text" placeholder="Örn. niş derinliği" value="${esc(n.etiket || '')}"></label>
+      <details class="olcu-parca"${n.parca ? ' open' : ''}><summary class="etiket">Parça alanı (niş, kolon yüzü…)</summary><div class="alan"><span class="etiket">Alan hesabına kat <span style="font-weight:500;text-transform:none">· aynı parçanın eni × boyu metraja alan olarak girer</span></span>
         <div class="cipler">${[['', 'Katma'], ['en', 'En'], ['boy', 'Boy']].map(([a, ad]) => `<button type="button" class="cip" data-prol="${a}" aria-pressed="${((n.parca && n.parca.rol) || '') === a}">${ad}</button>`).join('')}</div>
         <div class="cipler">${[1, 2, 3, 4].map(p => `<button type="button" class="cip" data-ppar="${p}" aria-pressed="${((n.parca && n.parca.p) || 1) === p}">Parça ${p}</button>`).join('')}</div>
-      </div>
+      </div></details>
       <button type="button" class="btn btn-siyah" data-kaydet="1">KAYDET</button>`,
       s_ => {
         const inp = s_.querySelector('#o-v');
+        const rolYaz = () => {
+          if (!rolVar) return;
+          s_.querySelectorAll('[data-rol]').forEach(x => x.setAttribute('aria-pressed', x.dataset.rol === rol));
+          s_.querySelectorAll('[data-kiris]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.kiris === '1') === kiris));
+          const yer = s_.querySelector('[data-yuk-yer]'); if (yer) yer.hidden = rol !== 'yuk';
+          const baska = notlar.filter((x, j) => j !== i && x.t === 'olcu' && x.rol === 'gen' && x.deger > 0).reduce((a, x) => a + x.deger, 0);
+          s_.querySelector('[data-rol-not]').textContent = rol === '' ? 'Fotoğrafta yazar, metraja girmez.'
+            : rol === 'gen' ? (baska && !alanYuzey() ? `Metraja girer. Bu fotoğrafta duvar toplamı: ${cmG(baska)}${cmOku(inp.value) > 0 ? ` + ${cmG(cmOku(inp.value))} = ${cmG(Math.round((baska + cmOku(inp.value)) * 10000) / 10000)}` : ''} cm` : 'Metraja girer.')
+            : alanYuzey() ? 'Metraja girer.' : kiris ? 'Fotoğrafta "kiriş altı" yazar, metraja girmez.' : 'Mahalin yüksekliği olur, öbür duvarlara da yazılır.';
+        };
+        s_.querySelectorAll('[data-rol]').forEach(b => b.onclick = () => { rol = b.dataset.rol; kiris = false; rolYaz(); });
+        s_.querySelectorAll('[data-kiris]').forEach(b => b.onclick = () => { kiris = b.dataset.kiris === '1'; rolYaz(); });
+        inp.addEventListener('input', rolYaz);
+        rolYaz();
         setTimeout(() => inp.focus(), 60);
         s_.querySelector('[data-kapat]').onclick = () => { sayfaKapat(); cizSvg(); };
         s_.querySelectorAll('[data-oneri]').forEach(b => b.onclick = () => { inp.value = b.dataset.oneri; });
@@ -2992,7 +3042,14 @@ const Editor = (() => {
           n.v = v == null ? '' : fmtO(v); n.deger = v; n.etiket = s_.querySelector('#o-e').value.trim();
           const pc = s_.__parca(); if (pc) n.parca = pc; else delete n.parca;
           sayfaKapat();
-          if (n.rol && v != null) { f[n.rol] = v; altBaslikYaz(); }
+          if (rolVar) {
+            if (i == null && yan && !alanYuzey() && rol !== 'yuk') sonYatay = { fid: f.id, rol };
+            const son = v == null || (rol === 'yuk' && kiris) ? '' : rol;
+            if (rol === 'yuk' && kiris && !n.etiket) n.etiket = 'kiriş altı';
+            if (son) n.rol = son; else delete n.rol;
+            // yükseklik (tavanda en de) tek olur: eskisi sade ölçüye döner
+            if (son === 'yuk' || (son && alanYuzey())) { degistir(() => { notlar.forEach((x, j) => { if (j !== i && x.rol === son) delete x.rol; }); if (i == null) { notlar.push(n); secili = null; } else notlar[i] = n; }); return; }
+          }
           ekleVeyaYaz(n, i);
         };
         inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') s_.querySelector('[data-kaydet]').click(); });
@@ -3538,7 +3595,7 @@ async function yedekAl(p) {
     }
     fotolar.push({ ...f, veri });
   }
-  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v26', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
+  const yedek = { tur: YEDEK_TUR, surum: 1, uygulama: 'ABM Keşif ve Metraj v27', alinma: new Date().toISOString(), proje: { ...p }, mahaller: S.mahaller.slice(), fotolar, ayarlar: S.ayarlar };
   sayfaKapat();
   const ad = `ABM-KESIF - ${((p && p.ad) || 'kesif').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)} - ${bugunMetni()}.json`;
   const yBlob = new Blob([JSON.stringify(yedek)], { type: 'application/json' });
