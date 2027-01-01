@@ -36,7 +36,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .kart-bas{display:flex;align-items:center;gap:8px;min-height:32px}
 .kart-bas b{font-family:var(--f-baslik);font-weight:700;font-size:22px}
 .kart-bas .olcu{flex-grow:1;font-size:14px;color:var(--gri);font-variant-numeric:tabular-nums}
-.alt-editor{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,.7fr);gap:8px}
+.araclar.sade{grid-template-columns:repeat(6,minmax(0,1fr))}
+.eksik{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:2px solid var(--ink);border-left:10px solid var(--kirmizi);border-radius:10px;background:var(--card);padding:12px 14px;font-size:17px;font-weight:600;min-height:54px}
+.eksik.bilgi-satir{border-left-color:#9A9A92;font-weight:500}
+.alt-editor{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,.7fr);gap:8px}
 .alt-editor .btn{padding-left:6px;padding-right:6px;white-space:nowrap;gap:6px}
 @media (max-width:560px){.alt-editor .btn{font-size:15px}.alt-editor .btn svg{width:18px;height:18px}}
 .serit{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
@@ -922,16 +925,17 @@ function cizProjeler(k) {
           <span class="not-kucuk">${esc(tarihYaz(p.tarih))}</span>
         </button>`).join('') : `
         <div class="bos"><b>İlk keşfini başlat</b>
-          <ol><li>Sahada: tabletin kamerasıyla fotoğraf çek, ölçü ve notları al.</li><li>Ofiste: keşif aç, mahalleri ekle, planını çiz, kenar ölçülerini gir.</li><li>Kapı/pencereyi duvara ekle, fotoğrafları galeriden bağla.</li><li>Metraj tablosunu (CSV) ve planı (DXF) Drive'a kaydet.</li></ol>
+          <ol><li>Metreye bağlan, sonra <b style="font-size:inherit">YENİ KEŞİF</b>: kamera açılır, isim sorulmaz.</li><li>Duvarı çek, üstüne çizgi çek, metreye bas: rakam kendiliğinden kaydolur.</li><li>Oda bitince <b style="font-size:inherit">YENİ MAHAL</b>.</li><li>Çıkmadan <b style="font-size:inherit">EKSİK VAR MI?</b> düğmesine bak. İsimleri ofiste düzeltirsin.</li></ol>
         </div>`}
     </div>
-    <div class="alt"><button type="button" class="btn btn-sari" data-yeni-proje="1" style="min-height:64px">${ikon('arti', 26)} YENİ KEŞİF</button>
-      <div class="izgara2"><button type="button" class="btn btn-kucuk" data-drive-ac="1">DRIVE'DAN AÇ</button><label for="dosya-yedek" class="btn btn-kucuk" data-yedek-yukle="1" role="button" tabindex="0" style="cursor:pointer">YEDEKTEN YÜKLE</label></div></div>`;
+    <div class="alt"><label for="dosya-kamera" class="btn btn-sari" data-yeni-kesif="1" role="button" tabindex="0" style="min-height:64px;cursor:pointer">${ikon('kamera', 26)} YENİ KEŞİF</label>
+      <div class="izgara3"><button type="button" class="btn btn-kucuk" data-yeni-proje="1">İSİMLE AÇ</button><button type="button" class="btn btn-kucuk" data-drive-ac="1">DRIVE'DAN AÇ</button><label for="dosya-yedek" class="btn btn-kucuk" data-yedek-yukle="1" role="button" tabindex="0" style="cursor:pointer">YEDEKTEN YÜKLE</label></div></div>`;
   const yy = k.querySelector('[data-yedek-yukle]');
   yy.addEventListener('click', () => { const inp = document.getElementById('dosya-yedek'); if (inp) inp.value = ''; });
   yy.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); yy.click(); } });
   k.querySelectorAll('[data-proje]').forEach(b => b.onclick = () => projeAc(b.dataset.proje));
   k.querySelector('[data-yeni-proje]').onclick = () => projeSayfasi(null);
+  kameraBagla(k.querySelector('[data-yeni-kesif]'), () => ({ otomatik: true, yeniKesif: true }));
   k.querySelector('[data-drive-ac]').onclick = () => DriveSync.acSayfasi();
 }
 function projeAc(pid) {
@@ -1014,16 +1018,20 @@ function cizProje(k) {
             <button type="button" class="kucuk plan-kucuk" data-plan="${esc(m.id)}" aria-label="${esc(m.ad)} planı">${m.plan && m.plan.kose && m.plan.kose.length > 1 ? planMiniSvg(m.plan, 40) : 'PLAN<br>ÇİZ'}</button>
             ${fl.map(f => `<button type="button" class="kucuk${f.ref ? '' : ' kroki-kucuk'}" data-foto="${esc(f.id)}" aria-label="${esc(m.ad + ' ' + fotoAdi(f))}">${Depo.fotoURLHizli(f.ref) ? `<img src="${esc(Depo.fotoURLHizli(f.ref))}" alt="">` : ''}<i>${esc(fotoKod(f).replace(' - ek ', ' ek'))}${(f.notlar || []).length ? ' · ' + f.notlar.length : ''}</i></button>`).join('')}
             <button type="button" class="kucuk ekle" data-foto-cek="${esc(m.id)}" aria-label="${esc(m.ad)} için fotoğraf ekle">${ikon('galeri', 22)}</button>
-            <label for="dosya-kamera" class="kucuk ekle sadece-foto" data-genel="${esc(m.id)}" role="button" tabindex="0" aria-label="${esc(m.ad)} için sadece fotoğraf çek">${ikon('kamera', 20)}<span>SADECE<br>FOTO</span></label>
+            <label for="dosya-kamera" class="kucuk ekle sadece-foto" data-cek="${esc(m.id)}" role="button" tabindex="0" aria-label="${esc(m.ad)} için fotoğraf çek">${ikon('kamera', 20)}<span>FOTO<br>ÇEK</span></label>
           </div>
           <button type="button" class="kart-not" data-mahal-not="${esc(m.id)}">${ikon('defter', 20)}<span>${esc((m.not || '').split('\n').map(x => x.trim()).filter(Boolean).join(' · ') || ((m.detaylar || []).some(d => (d.cizgiler || []).length) ? 'Yazılı not yok' : 'Not ve detay çizimi yok'))}</span>${(m.detaylar || []).filter(d => (d.cizgiler || []).length).length ? `<b>${(m.detaylar || []).filter(d => (d.cizgiler || []).length).length} ÇİZİM</b>` : ''}</button>
         </div>`;
-      }).join('') : `<div class="bos"><b>Mahal ekle</b>Alttaki <b style="font-size:inherit">+</b> düğmesiyle mahali (oda, dükkan…) ekle, <b style="font-size:inherit">planını çiz</b>, kenar ölçülerini gir. Sahada çektiğin fotoğrafları sonra galeriden eklersin.</div>`}
+      }).join('') : `<div class="bos"><b>Çekmeye başla</b>Alttaki <b style="font-size:inherit">FOTO ÇEK</b> düğmesi ilk odayı kendisi açar. Adını sonra üstüne dokunup yazarsın.</div>`}
     </div>
-    <div class="alt" style="grid-template-columns:64px minmax(0,1fr) 64px">
-      <button type="button" class="btn" data-mahal-ekle="1" aria-label="Mahal ekle" style="min-height:64px;padding:0">${ikon('arti', 28)}</button>
-      <button type="button" class="btn btn-sari" data-foto-cek="" style="min-height:64px">${ikon('galeri', 26)} FOTOĞRAF EKLE</button>
-      <button type="button" class="btn btn-siyah" data-ozet="1" aria-label="Metraj özeti" style="min-height:64px;padding:0">${ikon('liste', 28)}</button>
+    <div class="alt">
+      <div style="display:grid;gap:8px;grid-template-columns:56px minmax(0,1.2fr) minmax(0,1fr) 56px">
+        <button type="button" class="btn" data-mahal-ekle="1" aria-label="İsimle mahal ekle" style="min-height:60px;padding:0">${ikon('arti', 28)}</button>
+        <label for="dosya-kamera" class="btn btn-sari" data-cek="${esc((mahal(S.sonMahal) || mahaller[mahaller.length - 1] || {}).id || '')}" role="button" tabindex="0" style="min-height:60px;padding:0 6px;cursor:pointer">${ikon('kamera', 24)} FOTO ÇEK</label>
+        <label for="dosya-kamera" class="btn" data-yeni-mahal-cek="1" role="button" tabindex="0" style="min-height:60px;padding:0 6px;cursor:pointer">YENİ MAHAL</label>
+        <button type="button" class="btn btn-siyah" data-ozet="1" aria-label="Metraj özeti" style="min-height:60px;padding:0">${ikon('liste', 28)}</button>
+      </div>
+      <div class="izgara2"><button type="button" class="btn btn-kucuk" data-eksik="1">EKSİK VAR MI?</button><button type="button" class="btn btn-kucuk" data-claude="1">CLAUDE'A BAĞLAN</button></div>
     </div>`;
   k.querySelector('[data-geri]').onclick = () => git('projeler');
   k.querySelector('[data-proje-menu]').onclick = () => projeSayfasi(p);
@@ -1035,7 +1043,10 @@ function cizProje(k) {
     const mid = b.dataset.mahalNot;
     sayfaAc(`<div data-not-kok="1"></div>`, el => NotPanel.ac(el.querySelector('[data-not-kok]'), mid, { gomulu: true, kapat: () => { NotPanel.kapat(); sayfaKapat(); ciz(); } }));
   });
-  k.querySelectorAll('[data-genel]').forEach(b => b.addEventListener('click', () => { S.bekleyenFoto = { mid: b.dataset.genel, otomatik: true, y: 'Genel' }; const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; }));
+  k.querySelectorAll('[data-cek]').forEach(b => kameraBagla(b, () => b.dataset.cek ? { mid: b.dataset.cek, otomatik: true } : { otomatik: true, yeniMahal: true }));
+  kameraBagla(k.querySelector('[data-yeni-mahal-cek]'), () => ({ otomatik: true, yeniMahal: true }));
+  k.querySelector('[data-eksik]').onclick = eksikSayfasi;
+  k.querySelector('[data-claude]').onclick = claudeBaglan;
   k.querySelectorAll('[data-foto-cek]').forEach(b => b.onclick = () => fotoKaynakSec(b.dataset.fotoCek || null));
   k.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => git('plan', { planMid: b.dataset.plan }));
   DriveSync.seritKur(k);
@@ -1126,6 +1137,102 @@ function adListesiSayfasi(don) {
     });
 }
 
+/* ===== Sahada tek dokunuş: kamera düğmeleri, kendiliğinden keşif ve mahal ===== */
+function kameraBagla(b, bekleyen) {
+  if (!b) return;
+  b.addEventListener('click', () => { S.bekleyenFoto = bekleyen(); const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; });
+  b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
+}
+async function otomatikKesif() {
+  const t = new Date(), iki = x => String(x).padStart(2, '0'), simdi = t.toISOString(), id = Depo.yeniId();
+  let ad = `${iki(t.getDate())}.${iki(t.getMonth() + 1)}.${t.getFullYear()} ${iki(t.getHours())}.${iki(t.getMinutes())}`;
+  if (S.projeler.some(x => x.ad === ad)) ad += '.' + iki(t.getSeconds());
+  const veri = { ad, musteri: '', adres: '', guncelleme: simdi, tarih: simdi, olusturma: simdi };
+  S.projeler = S.projeler.concat([{ id, ...veri }]);
+  await kaydet(`projeler/${id}`, veri);
+  S.pid = id; projeyeAbone(id);
+}
+async function otomatikMahal() {
+  const kul = new Set(S.mahaller.map(x => buyukTr(x.ad))); let n = S.mahaller.length + 1;
+  while (kul.has(buyukTr('Mahal ' + n))) n++;
+  const id = Depo.yeniId(), veri = { ad: 'Mahal ' + n, en: null, boy: null, h: null, olusturma: new Date().toISOString(), sira: S.mahaller.reduce((a, x) => Math.max(a, x.sira || 0), 0) + 1 };
+  S.mahaller = S.mahaller.concat([{ id, ...veri }]);
+  await kaydet(`projeler/${S.pid}/mahaller/${id}`, veri);
+  if (!mahal(id)) S.mahaller = S.mahaller.concat([{ id, ...veri }]);
+  return id;
+}
+/* ===== Eksik kontrolü: internetsiz, sadece rakamlara bakar ===== */
+function eksikler() {
+  const l = [];
+  mahalSirali().forEach(m => {
+    numaraTamamla(m.id);
+    const fl = mahalFotolari(m.id), ekle = (metin, fid, bilgi) => l.push({ mahal: m.ad, metin, fid: fid || null, bilgi: !!bilgi });
+    if (!fl.length) { ekle('fotoğraf yok'); return; }
+    fl.forEach(f => (f.notlar || []).forEach(n => {
+      if (n.t === 'olcu' && !(n.deger > 0)) ekle(`${fotoAdi(f)}: ${n.no} numaralı çizginin rakamı yok`, f.id);
+      if (n.t === 'bosluk' && !(n.gen > 0 && n.yuk > 0)) ekle(`${fotoAdi(f)}: ${n.kod || 'boşluk'} ${n.gen > 0 ? 'boyu' : n.yuk > 0 ? 'eni' : 'ölçüsü'} yok`, f.id);
+    }));
+    if (m.h == null && !fl.some(f => f.yuk != null)) ekle('yükseklik ölçülmemiş');
+    const g = new Map(); fl.forEach(f => { if (duvarMi(f.yuzey) && f.gen != null && !g.has(f.yuzey)) g.set(f.yuzey, f.gen); });
+    const d = [...g.values()];
+    if (d.length < 4) ekle(d.length ? `${d.length} duvar ölçülmüş. Kapalı odada en az 4 duvar olur.` : 'hiç duvar ölçülmemiş');
+    if (d.length === 4) [[0, 2], [1, 3]].forEach(([a, b]) => { const x = Math.round(Math.abs(d[a] - d[b]) * 1000) / 10; if (x > 5) ekle(`karşılıklı ${a + 1}. ve ${b + 1}. duvar ${fmtO(x)} cm farklı. Girinti yoksa birini yeniden ölç.`); });
+    const bos = fl.filter(f => f.ref && !(f.notlar || []).length).length;
+    if (bos) ekle(`${bos} fotoğraf ölçüsüz (sadece fotoğraf)`, null, true);
+  });
+  return l;
+}
+function eksikSayfasi() {
+  const l = eksikler(), e = l.filter(x => !x.bilgi);
+  sayfaAc(`${sayfaBas(e.length ? e.length + ' eksik var' : 'Eksik görünmüyor')}
+    ${!S.mahaller.length ? '<p style="margin:0;font-size:17px">Henüz fotoğraf yok.</p>' : ''}
+    <div style="display:grid;gap:8px;max-height:52vh;overflow:auto">${l.map(x => `<button type="button" class="eksik${x.bilgi ? ' bilgi-satir' : ''}"${x.fid ? ` data-efid="${esc(x.fid)}"` : ''}><span><b>${esc(x.mahal)}</b> · ${esc(x.metin)}</span></button>`).join('')}</div>
+    <p class="not-kucuk" style="margin:0;line-height:1.4">Uygulama sadece rakamlara bakar, fotoğrafı göremez. Hiç çekilmemiş duvarı ya da kapıyı Claude fotoğraflardan kontrol eder (internet ister).</p>
+    <button type="button" class="btn btn-siyah" data-claude="1">CLAUDE'A BAĞLAN</button>`,
+    el => {
+      el.querySelector('[data-kapat]').onclick = sayfaKapat;
+      el.querySelector('[data-claude]').onclick = claudeBaglan;
+      el.querySelectorAll('[data-efid]').forEach(b => b.onclick = () => { sayfaKapat(); git('editor', { fid: b.dataset.efid }); });
+    });
+}
+/* ===== Claude'a bağlan: önce Drive'a gönderir, sonra Claude'u hazır soruyla açar ===== */
+function claudeMetni() {
+  const p = proje() || {}, d = p.drive || {}, m = mahal(S.sonMahal);
+  return `Sahadayım, ABM Keşif uygulamasıyla ölçü alıyorum. Google Drive'da "ABM Keşif Kayıtları / ${d.klasorAd || p.ad}" klasörünü aç${d.klasorId ? ` (klasör kimliği: ${d.klasorId})` : ''}. İçindeki proje.json dosyasını oku ve FOTOĞRAFLAR klasöründeki fotoğraflara tek tek bak (ölçü olanların adında "ölçülü" yazar).
+Bana EKSİK ÖLÇÜLERİ söyle${m ? `, en son "${m.ad}" içindeydim` : ''}:
+- Fotoğrafta görünüp ölçülmemiş duvar, kapı, pencere
+- Eni olup boyu olmayan kapı/pencere, rakamsız çizgi, alınmamış oda yüksekliği
+- Birbirini tutmayan ölçüler ve hiç fotoğrafı olmayan duvar
+Kurallar: kısa madde madde yaz, önce en önemlisi. Ölçüler cm. Fotoğrafı mahal adı ve numarasıyla an. Göremediğini tahmin edip kesinmiş gibi yazma. Hiçbir dosyayı değiştirme. Eksik yoksa "eksik yok" de. Sonra "tekrar bak" dersem klasöre yeniden bak.`;
+}
+function claudeBaglan() {
+  if (!S.fotolar.length) { bildir('Önce fotoğraf çek.', true); return; }
+  if (navigator.onLine === false) { eksikSayfasi(); bildir('İnternet yok. Aşağıdaki uygulamanın kendi kontrolü; Claude için interneti aç.', true); return; }
+  let birak = () => {};
+  const html = () => {
+    const b = DriveSync.bagli(), t = b && DriveSync.tamamMi(), d = DriveSync.durum();
+    return `${sayfaBas("Claude'a bağlan")}
+      <p style="margin:0;font-size:17px;line-height:1.45">${!b ? "Claude fotoğrafları Drive'dan görür. Önce Drive'a bağlan." : t ? "Ölçüler ve fotoğraflar Drive'da. Claude hazır soruyla açılır, <b>gönder</b>'e basman yeter." : d.hata ? "Drive'a gönderilemedi. İnterneti kontrol edip tekrar dene." : "Ölçüler Drive'a gönderiliyor, bitince düğme açılır…"}</p>
+      ${!b ? '<button type="button" class="btn btn-sari" data-cb="drive">DRIVE\'A BAĞLAN</button>' : t ? `<a class="btn btn-sari" data-cb="ac" href="https://claude.ai/new?q=${encodeURIComponent(claudeMetni())}" target="_blank" rel="noopener" style="text-decoration:none;min-height:64px">CLAUDE'U AÇ</a>` : d.hata ? '<button type="button" class="btn btn-sari" data-cb="tekrar">TEKRAR DENE</button>' : '<button type="button" class="btn" disabled style="opacity:.5">GÖNDERİLİYOR…</button>'}
+      <p class="not-kucuk" style="margin:0;line-height:1.4">Soru panoya da kopyalanır: Claude boş açılırsa yapıştır. Kulaklıkla konuşmak istersen orada ses dalgası simgesine bas.</p>`;
+  };
+  const kapat = () => { birak(); sayfaKapat(); };
+  const kur = el => {
+    el.dataset.claudeKutu = '1';
+    el.querySelector('[data-kapat]').onclick = kapat;
+    const c = el.querySelector('[data-cb]'); if (!c) return;
+    c.addEventListener('click', () => {
+      if (c.dataset.cb === 'drive') DriveSync.baglan(() => { DriveSync.senkron(); ciz_(); });
+      else if (c.dataset.cb === 'tekrar') { DriveSync.senkron(); ciz_(); }
+      else { try { navigator.clipboard.writeText(claudeMetni()).catch(() => {}); } catch (e) { /* önemsiz */ } setTimeout(kapat, 400); }
+    });
+  };
+  const ciz_ = () => sayfaAc(html(), kur);
+  birak = DriveSync.dinle(() => { if (document.querySelector('[data-cb],[data-claude-kutu]')) ciz_(); else birak(); });
+  ciz_();
+  if (DriveSync.bagli() && !DriveSync.tamamMi()) DriveSync.senkron();
+}
+
 /* ===== Fotoğraf alma ===== */
 function fotoKaynakSec(mid) {
   S.bekleyenFoto = { mid: mid || null, otomatik: !!mid }; // mahal belliyse "nereye ait?" sorulmaz
@@ -1181,6 +1288,8 @@ async function dosyaSecildi(e) {
   let islenen;
   try { islenen = await fotoIsle(dosyalar[0]); }
   catch (err) { sayfaKapat(); bildir('Fotoğraf okunamadı. Başka bir fotoğraf dene.', true); return; }
+  if (bf0.yeniKesif) { await otomatikKesif(); bf0.yeniMahal = true; }
+  if (bf0.yeniMahal) bf0.mid = await otomatikMahal();
   if (bf0.otomatik && bf0.mid && mahal(bf0.mid)) {
     const m = mahal(bf0.mid), y = bf0.y || sonrakiDuvar(bf0.mid), v = anaFoto(bf0.mid, y) || yuzeyVarsayilanOlcu(m, y);
     const fid = await fotoKaydet({ mid: bf0.mid, y, gen: v.gen, yuk: v.yuk, yuk2: bf0.y ? v.yuk2 : null, bf: islenen });
@@ -1189,7 +1298,7 @@ async function dosyaSecildi(e) {
     if (y === 'Genel') { git('proje'); bildir(`${fotoAdi(foto(fid))} kaydedildi`); return; }
     git('editor', { fid });
     if (foto(fid).ek) { bildir(`${fotoAdi(foto(fid))} kaydedildi. İstersen bunun da üstüne ölçü al.`); return; }
-    bildir(`${yuzeyAdi(y)} olarak kaydedildi. Ölçü için fotoğrafa dokun. Duvar yanlışsa: Yüzey.`);
+    bildir(bf0.yeniMahal ? `${m.ad} açıldı. Duvara çizgi çek, metreye bas.` : 'Çizgi çek, metreye bas. Ölçmeyeceksen devam et.');
     return;
   }
   S.bekleyenFoto = { ...bf0, ...islenen, onizleme: URL.createObjectURL(islenen.blob) };
@@ -1202,6 +1311,7 @@ async function fotoKaydet({ mid, y, gen, yuk, yuk2, bf }) {
   const fid = Depo.yeniId();
   const veri = { mahalId: mid, yuzey: y, gen: gen == null ? null : gen, yuk: yuk == null ? null : yuk, yuk2: yuk2 == null ? null : yuk2, ref, w: bf.w, h: bf.h, notlar: [], olusturma: new Date().toISOString() };
   const ek = ekNo(mid, y); if (ek) veri.ek = ek;
+  S.sonMahal = mid;
   S.fotolar = S.fotolar.concat([{ id: fid, ...veri }]);
   Depo.yaz(`projeler/${S.pid}/fotolar/${fid}`, veri).catch(e => bildir(hataMetni(e), !e || e.code !== 'kuyrukta'));
   projeDokun();
@@ -2236,7 +2346,7 @@ const DriveSync = (() => {
     const pid = S.pid; if (!pid) return '';
     const d = durum[pid] || {};
     const stil = (bg, renk = '#fff') => `style="display:flex;align-items:center;gap:10px;width:100%;border:0;text-align:left;background:${bg};color:${renk};padding:8px 16px;font-weight:600;font-size:14px;flex-shrink:0;min-height:40px"`;
-    if (!bagli()) return `<button type="button" data-drive-baglan="1" ${stil('#E9E9E4', 'var(--ink)')}>${ikon('indir', 18)}<span style="flex-grow:1">${d.hata === 'yetki' || hicBaglandi() ? 'Drive oturumu kapandı · kaydetmek için dokun' : 'Drive bağlı değil · otomatik kaydetmek için dokun'}</span><b>BAĞLAN</b></button>`;
+    if (!bagli()) return `<button type="button" data-drive-baglan="1" ${hicBaglandi() ? stil('var(--kirmizi)') : stil('#E9E9E4', 'var(--ink)')}>${ikon('indir', 18)}<span style="flex-grow:1">${d.hata === 'yetki' || hicBaglandi() ? 'Drive oturumu kapandı · kaydetmek için dokun' : 'Drive bağlı değil · otomatik kaydetmek için dokun'}</span><b>BAĞLAN</b></button>`;
     if (d.kaydediliyor) return `<div ${stil('var(--ink)')}><span>Drive'a kaydediliyor…</span></div>`;
     if (d.hata) return `<button type="button" data-drive-simdi="1" ${stil('var(--kirmizi)')}><span style="flex-grow:1">${d.hata === 'internet' ? 'İnternet yok · bağlanınca Drive\'a kaydedilecek' : 'Drive\'a kaydedilemedi'}</span><b>TEKRAR DENE</b></button>`;
     const saat = d.zaman ? new Date(d.zaman).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : null;
@@ -2549,7 +2659,7 @@ const NotPanel = (() => {
 
 /* ===== Fotoğraf üstünde not alma ===== */
 const Editor = (() => {
-  let f = null, notlar = [], arac = 'hizli', sembolTur = 'priz', secili = null, gecmis = [];
+  let f = null, notlar = [], arac = 'olcu', kapiTur = 'kapi', digerAcik = false, sembolTur = 'priz', secili = null, gecmis = [];
   let s = 1, tx = 0, ty = 0;
   let el = {}, isaretciler = new Map(), hareket = null, gecici = null, pinch = null;
   let kayitZaman = null, kirli = false;
@@ -2559,14 +2669,17 @@ const Editor = (() => {
   const IPUCU = {
     hizli: 'Ölçünün yerine dokun, rakamı cm yaz (385 = 3,85 m). Sürükle: kaydır.',
     sec: 'Bir işarete dokun: seç, sürükle, düzenle. Boş yerde sürükle: kaydır. İki parmak: yakınlaştır.',
-    olcu: 'Ölçünün başından sonuna parmağını sürükle, sonra ölçüyü yaz.',
+    olcu: 'Ölçünün başından sonuna çizgi çek, metreye bas. Önce duvarın tamamı, sonra ayrıntılar. Düzeltmek için çizgiye dokun.',
+    kapi: 'Kapının ya da pencerenin üstüne dokun, önce enini sonra boyunu ölç (iç açıklık).',
     bosluk: 'Kapı ya da pencerenin bir köşesinden karşı köşesine sürükle.',
     not: 'Notun yerine dokun.',
     sembol: 'Aşağıdan sembolü seç, sonra yerine dokun.',
     kalem: 'Serbest çiz: işaretlemek istediğin yeri daire içine al.',
     silgi: 'Silmek istediğin çizginin üstünden geç. Ölçü, not ve sembolü silmek için üstüne dokun.'
   };
-  const ARACLAR = [['hizli', 'Hızlı'], ['sec', 'Seç'], ['olcu', 'Ölçü'], ['bosluk', 'Boşluk'], ['not', 'Not'], ['sembol', 'Sembol'], ['kalem', 'Kalem'], ['silgi', 'Silgi']];
+  const ARACLAR = [['olcu', 'Ölçü'], ['kapi', 'Kapı/Pencere'], ['not', 'Not'], ['kalem', 'Kalem'], ['silgi', 'Silgi']];
+  const DIGER = [['hizli', 'Hızlı ölçü'], ['sec', 'Seç / taşı'], ['bosluk', 'Boşluk çiz'], ['sembol', 'Sembol']];
+  const KAPI_TUR = [['kapi', 'Kapı'], ['pencere', 'Pencere'], ['aciklik', 'Boşluk']];
 
   function ac(k, foto_) {
     if (!foto_) {
@@ -2577,7 +2690,7 @@ const Editor = (() => {
     if (f && f.id !== foto_.id && kirli) kaydetSimdi();
     const ayniFoto = f && f.id === foto_.id;
     f = { ...foto_ };
-    if (!ayniFoto) { notlar = JSON.parse(JSON.stringify(f.notlar || [])); secili = null; gecmis = []; kirli = false; }
+    if (!ayniFoto) { notlar = JSON.parse(JSON.stringify(f.notlar || [])); secili = null; gecmis = []; kirli = false; arac = 'olcu'; digerAcik = false; S.sonMahal = f.mahalId; }
     numaraTamamla(f.mahalId, { id: f.id, notlar });
     const m = mahal(f.mahalId);
     const fl = mahalFotolari(f.mahalId);
@@ -2590,7 +2703,9 @@ const Editor = (() => {
         <button class="ikon-btn" type="button" data-geri-al="1" aria-label="Geri al">${ikon('geriAl', 24)}</button>
         <button class="ikon-btn" type="button" data-menu="1" aria-label="Yüzey ve fotoğraf ayarları">${ikon('menu', 26)}</button>
       </div>
-      <div class="araclar" role="toolbar" aria-label="Araçlar">${ARACLAR.map(([a, ad]) => `<button type="button" class="arac" data-arac="${a}" aria-pressed="false">${ikon(a, 22)}${ad}</button>`).join('')}</div>
+      <div class="araclar sade" role="toolbar" aria-label="Araçlar">${ARACLAR.map(([a, ad]) => `<button type="button" class="arac" data-arac="${a}" aria-pressed="false">${ikon(a === 'kapi' ? 'bosluk' : a, 22)}${ad}</button>`).join('')}<button type="button" class="arac" data-diger="1" aria-pressed="false">${ikon('menu', 22)}Diğer</button></div>
+      <div class="alt-sembol" data-digerler="1" hidden>${DIGER.map(([a, ad]) => `<button type="button" class="cip" data-arac="${a}" aria-pressed="false">${ad}</button>`).join('')}</div>
+      <div class="alt-sembol" data-kapilar="1" hidden>${KAPI_TUR.map(([a, ad]) => `<button type="button" class="cip" data-kapi-tur="${a}" aria-pressed="false">${ad}</button>`).join('')}</div>
       <div class="alt-sembol" data-semboller="1" hidden>${Object.entries(SEMBOLLER).map(([a, ad]) => `<button type="button" class="cip" data-sembol="${a}" aria-pressed="false">${esc(ad)}</button>`).join('')}</div>
       <div class="orta" data-orta="1"><div class="sahne" data-sahne="1">
         <div class="katman${f.ref ? '' : ' kroki'}" data-katman="1" style="width:${f.w}px;height:${f.h}px"><img data-img="1" alt="${esc(yuzeyAdi(f.yuzey))} fotoğrafı"${f.ref ? '' : ' hidden'}><svg data-svg="1" viewBox="0 0 ${f.w} ${f.h}" xmlns="http://www.w3.org/2000/svg"></svg></div>
@@ -2599,8 +2714,8 @@ const Editor = (() => {
       </div><aside class="mnot" data-mnot="1" hidden></aside></div>
       <div class="bilgi" data-bilgi="1"></div>
       <div class="alt alt-editor">
-        <label for="dosya-kamera" class="btn" data-baska-aci="1" role="button" tabindex="0" style="cursor:pointer">${ikon('kamera', 22)} ${f.yuzey === 'Genel' ? 'BİR GENEL DAHA' : 'BAŞKA AÇI'}</label>
-        ${f.ref ? `<label for="dosya-kamera" class="btn btn-sari" data-sonraki="1" role="button" tabindex="0" style="cursor:pointer">${ikon('kamera', 24)} SONRAKİ DUVAR</label>` : `<button type="button" class="btn btn-sari" data-sonraki-kroki="1">${ikon('kalem', 24)} SONRAKİ KROKİ</button>`}
+        ${f.ref ? `<label for="dosya-kamera" class="btn btn-sari" data-sonraki="1" role="button" tabindex="0" style="cursor:pointer">${ikon('kamera', 24)} FOTO ÇEK</label>` : `<button type="button" class="btn btn-sari" data-sonraki-kroki="1">${ikon('kalem', 24)} SONRAKİ KROKİ</button>`}
+        <label for="dosya-kamera" class="btn" data-yeni-mahal-cek="1" role="button" tabindex="0" style="cursor:pointer">YENİ MAHAL</label>
         <button type="button" class="btn btn-siyah" data-bitti="1">BİTTİ</button>
       </div>`;
     el = {
@@ -2612,7 +2727,7 @@ const Editor = (() => {
     if (f.ref) Depo.fotoURL(f.ref).then(u => { if (u) el.img.src = u; });
     k.querySelector('[data-geri]').onclick = () => git('proje');
     k.querySelector('[data-bitti]').onclick = () => git('proje');
-    k.querySelector('[data-baska-aci]').addEventListener('click', () => { if (kirli) kaydetSimdi(); S.bekleyenFoto = { mid: f.mahalId, otomatik: true, y: f.yuzey }; const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; });
+    kameraBagla(k.querySelector('[data-yeni-mahal-cek]'), () => { if (kirli) kaydetSimdi(); return { otomatik: true, yeniMahal: true }; });
     const sonr = k.querySelector('[data-sonraki]');
     if (sonr) sonr.addEventListener('click', () => { if (kirli) kaydetSimdi(); S.bekleyenFoto = { mid: f.mahalId, otomatik: true }; const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; });
     const sonrK = k.querySelector('[data-sonraki-kroki]');
@@ -2628,7 +2743,9 @@ const Editor = (() => {
     k.querySelector('[data-not-ac]').onclick = () => notPaneli(!notAcik);
     k.querySelector('[data-paylas]').onclick = paylas;
     notPaneli(notAcik, true);
-    k.querySelectorAll('[data-arac]').forEach(b => b.onclick = () => { arac = b.dataset.arac; secili = null; if (arac !== 'hizli') tusKapat(); guncelle(); });
+    k.querySelectorAll('[data-arac]').forEach(b => b.onclick = () => { arac = b.dataset.arac; secili = null; tusKapat(); digerAcik = DIGER.some(x => x[0] === arac); guncelle(); });
+    k.querySelector('[data-diger]').onclick = () => { digerAcik = !digerAcik; guncelle(); };
+    k.querySelectorAll('[data-kapi-tur]').forEach(b => b.onclick = () => { kapiTur = b.dataset.kapiTur; if (tus) { tus.tur = kapiTur; tusCiz(); } guncelle(); });
     tus = null;
     k.querySelectorAll('[data-sembol]').forEach(b => b.onclick = () => { sembolTur = b.dataset.sembol; guncelle(); });
     k.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const r = el.sahne.getBoundingClientRect(); yakinlas(Number(b.dataset.zoom), r.width / 2, r.height / 2); });
@@ -2715,7 +2832,7 @@ const Editor = (() => {
     return `<g><rect x="${x0}" y="${y - h / 2}" width="${w1 + w2}" height="${h}" rx="${3 * u()}" fill="${secik ? '#FFFFFF' : '#FFC20E'}" stroke="#121212" stroke-width="${1.6 * u()}"/>
       <rect x="${x0}" y="${y - h / 2}" width="${w1}" height="${h}" rx="${3 * u()}" fill="#121212"/>${yz(x0 + w1 / 2, nm, '#FFC20E')}${yz(x0 + w1 + w2 / 2, metin, '#121212')}</g>`;
   }
-  const cizgi = (d, secik) => `<path d="${d}" fill="none" stroke="#121212" stroke-width="${6 * u()}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${secik ? '#FFFFFF' : '#FFC20E'}" stroke-width="${3 * u()}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const cizgi = (d, secik, renk) => `<path d="${d}" fill="none" stroke="#121212" stroke-width="${6 * u()}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${secik ? '#FFFFFF' : renk || '#FFC20E'}" stroke-width="${3 * u()}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const SEMBOL_CIZIM = {
     priz: '<path d="M-3 -4v8M3 -4v8"/>', anahtar: '<rect x="-4" y="-5" width="8" height="10" rx="1"/><path d="M0 -3v4"/>',
     lamba: '<circle r="3.5"/><path d="M0 -8v2M0 6v2M-8 0h2M6 0h2"/>', kolon: '<rect x="-5" y="-5" width="10" height="10"/><path d="M-5 -5l10 10M5 -5l-10 10"/>',
@@ -2727,7 +2844,7 @@ const Editor = (() => {
     if (n.t === 'olcu') {
       const [ax, ay] = n.a, [bx, by] = n.b;
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, nx = -dy / L * 9 * u(), ny = dx / L * 9 * u();
-      return `<g data-i="${i}">${cizgi(`M${ax} ${ay}L${bx} ${by}M${ax - nx} ${ay - ny}L${ax + nx} ${ay + ny}M${bx - nx} ${by - ny}L${bx + nx} ${by + ny}`, sc)}${etiketNo((ax + bx) / 2, (ay + by) / 2, n.no, (n.parca ? `P${n.parca.p} ${n.parca.rol === 'en' ? 'en' : 'boy'} ` : '') + (n.v ? n.v : '?'), sc)}</g>`;
+      return `<g data-i="${i}">${cizgi(`M${ax} ${ay}L${bx} ${by}M${ax - nx} ${ay - ny}L${ax + nx} ${ay + ny}M${bx - nx} ${by - ny}L${bx + nx} ${by + ny}`, sc, n.deger > 0 || i < 0 ? null : '#FF3B30')}${etiketNo((ax + bx) / 2, (ay + by) / 2, n.no, (n.parca ? `P${n.parca.p} ${n.parca.rol === 'en' ? 'en' : 'boy'} ` : '') + (n.v ? n.v : '?'), sc)}</g>`;
     }
     if (n.t === 'bosluk') {
       const [x, y, w, h] = n.r;
@@ -2760,7 +2877,8 @@ const Editor = (() => {
       if (gecici.t === 'bosluk') { const r = kutu(gecici.a, gecici.b); h += `<g>${cizgi(`M${r[0]} ${r[1]}h${r[2]}v${r[3]}h${-r[2]}z`, false)}</g>`; }
       if (gecici.t === 'kalem' && gecici.pts.length > 1) h += cizgi('M' + gecici.pts.map(p => p.join(' ')).join('L'), false);
     }
-    if (tus) {
+    if (tus && tus.cizgi) h += ogeCiz({ t: 'olcu', a: tus.cizgi.a, b: tus.cizgi.b, v: '' }, -1);
+    else if (tus) {
       const [x, y] = tus.p, R = 16 * u();
       h += `<g><circle cx="${x}" cy="${y}" r="${R}" fill="rgba(255,194,14,.35)" stroke="#121212" stroke-width="${3 * u()}"/><path d="M${x - R * 1.8} ${y}h${R * 1.2}M${x + R * 0.6} ${y}h${R * 1.2}M${x} ${y - R * 1.8}v${R * 1.2}M${x} ${y + R * 0.6}v${R * 1.2}" stroke="#121212" stroke-width="${3 * u()}" stroke-linecap="round"/></g>`;
     }
@@ -2773,6 +2891,10 @@ const Editor = (() => {
     if (!el.k) return;
     el.k.querySelectorAll('[data-arac]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.arac === arac)));
     el.semboller.hidden = arac !== 'sembol';
+    el.k.querySelector('[data-digerler]').hidden = !digerAcik;
+    el.k.querySelector('[data-diger]').setAttribute('aria-pressed', String(DIGER.some(x => x[0] === arac)));
+    el.k.querySelector('[data-kapilar]').hidden = arac !== 'kapi' || digerAcik;
+    el.k.querySelectorAll('[data-kapi-tur]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kapiTur === kapiTur)));
     el.k.querySelectorAll('[data-sembol]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sembol === sembolTur)));
     el.ipucu.textContent = IPUCU[arac] + (kalemVar && arac !== 'sec' ? (arac === 'silgi' ? ' Kalemle sil; parmak kaydırır.' : ' Kalemle çiz; parmak kaydırır.') : '');
     el.geriAl.disabled = !gecmis.length;
@@ -2947,7 +3069,7 @@ const Editor = (() => {
     }
     if (isaretciler.size > 2) return;
     const p = goruntuNok(e);
-    if (arac === 'hizli') {
+    if (arac === 'hizli' || arac === 'kapi') {
       hareket = { tip: 'kaydir', son: [e.clientX, e.clientY], bas: [e.clientX, e.clientY], hizliP: sinirla(p) };
       return;
     }
@@ -3032,8 +3154,8 @@ const Editor = (() => {
     if (!g) return;
     const min = 14 * u();
     if (g.t === 'olcu') {
-      if (Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) < min) { cizSvg(); return; }
-      olcuSayfasi({ t: 'olcu', a: g.a, b: g.b, v: '' }, null);
+      if (Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]) < min) { const i = isabet(g.b); secili = i != null && i !== secili ? i : null; guncelle(); return; }
+      secili = null; tusAc([(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2], { a: g.a, b: g.b }); guncelle(); return;
     } else if (g.t === 'bosluk') {
       const r = kutu(g.a, g.b);
       if (r[2] < min || r[3] < min) { cizSvg(); return; }
@@ -3179,16 +3301,20 @@ const Editor = (() => {
     };
     sayfaAc(ciz_(), kur);
   }
+  const ETIKET = ['Yapılacak', 'Kalacak', 'Sökülecek'];
   function notSayfasi(n, i) {
+    const em = String(n.metin || '').match(/^(Yapılacak|Kalacak|Sökülecek)(?:: ?|$)/);
+    let etk = em ? em[1] : ''; const govde = em ? n.metin.slice(em[0].length) : n.metin || '';
     sayfaAc(`${sayfaBas(i == null ? 'Not' : 'Notu düzenle')}
-      <label class="alan" for="n-m"><span class="etiket">Not</span><textarea id="n-m" rows="3" placeholder="Örn. sıva kabarmış, priz değişecek">${esc(n.metin || '')}</textarea></label>
+      <div class="izgara3">${ETIKET.map(a => `<button type="button" class="cip" data-etk="${a}" aria-pressed="${etk === a}" style="justify-content:center;min-height:56px">${a}</button>`).join('')}</div>
+      <label class="alan" for="n-m"><span class="etiket">Ayrıntı (boş kalabilir · klavyedeki mikrofonla söyleyebilirsin)</span><textarea id="n-m" rows="3" placeholder="Örn. boya, alçıpan, priz değişecek">${esc(govde)}</textarea></label>
       <button type="button" class="btn btn-siyah" data-kaydet="1">KAYDET</button>`,
       s_ => {
         const t = s_.querySelector('#n-m');
-        setTimeout(() => t.focus(), 60);
+        s_.querySelectorAll('[data-etk]').forEach(b => b.onclick = () => { etk = etk === b.dataset.etk ? '' : b.dataset.etk; s_.querySelectorAll('[data-etk]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.etk === etk))); });
         s_.querySelector('[data-kapat]').onclick = () => { sayfaKapat(); cizSvg(); };
         s_.querySelector('[data-kaydet]').onclick = () => {
-          const m = t.value.trim();
+          const g = t.value.trim(), m = etk ? etk + (g ? ': ' + g : '') : g;
           sayfaKapat();
           if (!m) { cizSvg(); return; }
           n.metin = m; ekleVeyaYaz(n, i);
@@ -3236,11 +3362,13 @@ const Editor = (() => {
   }
   function menuSayfasi() {
     sayfaAc(`${sayfaBas(f.ref ? 'Fotoğraf' : 'Kroki')}
+      ${f.ref ? `<label for="dosya-kamera" class="btn" data-baska-aci="1" role="button" tabindex="0" style="cursor:pointer">${ikon('kamera', 20)} BU DUVARI BAŞKA AÇIDAN ÇEK</label>` : ''}
       <button type="button" class="btn" data-yuzey="1">${ikon('duzenle', 20)} YÜZEY VE ÖLÇÜ</button>
       <button type="button" class="btn btn-kirmizi" data-sil="1">${ikon('sil', 20)} ${f.ref ? 'FOTOĞRAFI' : 'KROKİYİ'} SİL</button>`,
       s_ => {
         s_.querySelector('[data-kapat]').onclick = sayfaKapat;
         s_.querySelector('[data-yuzey]').onclick = yuzeySayfasiDuzenle;
+        kameraBagla(s_.querySelector('[data-baska-aci]'), () => { if (kirli) kaydetSimdi(); return { mid: f.mahalId, otomatik: true, y: f.yuzey }; });
         s_.querySelector('[data-sil]').onclick = async () => {
           if (!(await onayIste(f.ref ? 'Bu fotoğraf ve üzerindeki tüm notlar silinecek.' : 'Bu kroki sayfası ve üzerindeki tüm ölçü ve notlar silinecek.'))) return;
           const fid = f.id, ref = f.ref, gr = duvarGrubu(f), vardi = genCizgi(notlar).length;
@@ -3283,15 +3411,33 @@ const Editor = (() => {
     });
     return n;
   }
+  const IKILI = ['kapi', 'pencere', 'aciklik'];
+  /* Çizginin anlamını uygulama kendi koyar: fotoğraftaki ilk çizgi duvarın tamamıdır, ona uç uca eklenen çizgi devamıdır,
+     oda yüksekliği henüz yokken çekilen dik ve 215 cm üstü çizgi yüksekliktir, gerisi ayrıntıdır. Yanlışsa çizgiye dokunup düzeltilir. */
+  function otoRol(n, m) {
+    const dx = Math.abs(n.b[0] - n.a[0]), dy = Math.abs(n.b[1] - n.a[1]), dik = dx < 0.03 * dy;
+    const ol = notlar.filter(x => x.t === 'olcu');
+    if (alanYuzey()) return !ol.some(x => x.rol === 'gen') ? 'gen' : !ol.some(x => x.rol === 'yuk') ? 'yuk' : '';
+    if (!duvarMi(f.yuzey)) return '';
+    if (dik) { const mh = mahal(f.mahalId); return m != null && m >= 2.15 && (!mh || mh.h == null) ? 'yuk' : ''; }
+    const gl = genCizgi(notlar).filter(x => x.a);
+    if (!gl.length) return ol.some(x => Math.abs(x.b[0] - x.a[0]) >= 0.03 * Math.abs(x.b[1] - x.a[1])) || (f.ek && f.gen != null) ? '' : 'gen';
+    const ara = x => [Math.min(x.a[0], x.b[0]), Math.max(x.a[0], x.b[0])], [n1, n2] = ara(n), R = 0.08 * Math.max(f.w, f.h);
+    const biner = gl.some(x => { const [a, b] = ara(x), k = Math.min(b, n2) - Math.max(a, n1); return k > 0.15 * Math.min(b - a, n2 - n1); });
+    const degen = gl.some(x => [x.a, x.b].some(p1 => [n.a, n.b].some(p2 => Math.hypot(p1[0] - p2[0], p1[1] - p2[1]) < R)));
+    return !biner && degen ? 'gen' : '';
+  }
   const cmMetre = d => { const n = sayi(d); return n == null || n <= 0 ? null : Math.round(n * 10) / 1000; };
   function tusBaslik() {
     const ad = (TUS_TUR().find(x => x[0] === tus.tur) || [])[1] || 'Ölçü';
-    if (tus.tur === 'kapi' || tus.tur === 'pencere') return `${ad} ${tus.adim === 0 ? 'genişliği' : 'yüksekliği'}`;
+    if (tus.cizgi) return otoRol(tus.cizgi, null) === 'gen' ? 'Duvar ölçüsü' : 'Ölçü';
+    if (IKILI.includes(tus.tur)) return `${(KAPI_TUR.find(x => x[0] === tus.tur) || [])[1]} ${tus.adim === 0 ? 'ENİ' : 'BOYU'}`;
     return ad;
   }
-  function tusAc(p) {
-    if (tus) { tus.p = p; cizSvg(); tusGorunur(); return; }
-    tus = { p, tur: varsayilanTur(), adim: 0, deger: '', ilk: null };
+  function tusAc(p, cizgisi) {
+    if (tus && !cizgisi && !tus.cizgi) { tus.p = p; cizSvg(); tusGorunur(); return; }
+    if (tus) tusKapat();
+    tus = { p, tur: cizgisi ? 'cizgi' : arac === 'kapi' ? kapiTur : varsayilanTur(), sade: !!cizgisi || arac === 'kapi', cizgi: cizgisi || null, adim: 0, deger: '', ilk: null };
     tusCiz();
     document.addEventListener('keydown', tusKlavye);
   }
@@ -3310,10 +3456,10 @@ const Editor = (() => {
     const tusTur = TUS_TUR();
     pnl.innerHTML = `
       <div class="tus-ust"><span class="tus-baslik" data-tus-baslik="1"></span><button type="button" class="ikon-btn" data-tus-kapat="1" aria-label="Kapat">${ikon('kapat')}</button></div>
-      <div class="tus-turler" role="group" aria-label="Ölçünün türü">${tusTur.map(([a, ad]) => `<button type="button" class="cip" data-tus-tur="${a}" aria-pressed="${a === tus.tur}">${esc(ad)}</button>`).join('')}</div>
+      ${tus.sade ? '' : `<div class="tus-turler" role="group" aria-label="Ölçünün türü">${tusTur.map(([a, ad]) => `<button type="button" class="cip" data-tus-tur="${a}" aria-pressed="${a === tus.tur}">${esc(ad)}</button>`).join('')}</div>`}
       ${Metre.dugme()}
       <div class="tus-ekran" aria-live="polite"><b data-tus-deger="1"></b><span data-tus-m="1"></span></div>
-      ${sonDegerler.length ? `<div class="tus-son">${sonDegerler.map(v => `<button type="button" class="cip" data-tus-son="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : ''}
+      ${sonDegerler.length && !tus.sade ? `<div class="tus-son">${sonDegerler.map(v => `<button type="button" class="cip" data-tus-son="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : ''}
       <div class="tus-izgara">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(t => `<button type="button" class="tus" data-tus="${t}" aria-label="${t === '⌫' ? 'Sil' : t === ',' ? 'Virgül' : t}">${t}</button>`).join('')}</div>
       <button type="button" class="tus tus-tamam" data-tus-tamam="1">TAMAM</button>`;
     pnl.querySelector('[data-tus-kapat]').onclick = tusKapat;
@@ -3333,7 +3479,7 @@ const Editor = (() => {
     const m = cmMetre(tus.deger);
     pnl.querySelector('[data-tus-m]').textContent = m != null ? `= ${fmtO(m)} m` : '';
     pnl.querySelector('[data-tus-tamam]').disabled = m == null;
-    pnl.querySelector('[data-tus-tamam]').textContent = (tus.tur === 'kapi' || tus.tur === 'pencere') && tus.adim === 0 ? 'SONRA: YÜKSEKLİK' : 'TAMAM';
+    pnl.querySelector('[data-tus-tamam]').textContent = IKILI.includes(tus.tur) && tus.adim === 0 ? 'SONRA: BOYU' : 'TAMAM';
   }
   function tusBas(t) {
     if (!tus) return;
@@ -3349,6 +3495,7 @@ const Editor = (() => {
     tus.deger = cm; tusGuncelle();
     const ek = el.k && el.k.querySelector('.tus-ekran');
     if (ek) { ek.classList.add('metreden'); setTimeout(() => ek.classList.remove('metreden'), 900); }
+    if (tus.sade) tusTamam(); // metreden gelen ölçü beklemeden kaydolur
     return true;
   });
   function tusKlavye(e) {
@@ -3385,6 +3532,15 @@ const Editor = (() => {
     if (m == null) return;
     sonEkle(tus.deger);
     const p = tus.p, tur = tus.tur;
+    if (tus.cizgi) {
+      const c = tus.cizgi, rol = otoRol(c, m), n = { t: 'olcu', a: c.a, b: c.b, v: fmtO(m), deger: m, etiket: '' };
+      if (rol) n.rol = rol;
+      tusKapat();
+      degistir(() => notlar.push(n));
+      kaydetSimdi();
+      bildir(`${cmG(m)} cm kaydedildi${rol === 'gen' ? alanYuzey() ? ' · en' : ' · duvar' : rol === 'yuk' ? alanYuzey() ? ' · boy' : ' · oda yüksekliği' : ' · ayrıntı'}`);
+      return;
+    }
     if (tur === 'gen' || tur === 'yuk') {
       const ad = (TUS_TUR().find(x => x[0] === tur) || [])[1];
       // yükseklik etiketi genişliğin üstüne binmesin
@@ -3405,7 +3561,7 @@ const Editor = (() => {
       return;
     }
     // kapı / pencere: önce genişlik sonra yükseklik
-    if (tus.adim === 0) { tus.ilk = m; tus.adim = 1; tus.deger = ''; tusGuncelle(); return; }
+    if (tus.adim === 0) { tus.ilk = m; tus.adim = 1; tus.deger = ''; tusGuncelle(); if (tus.sade) bildir(`Eni ${cmG(m)} cm. Şimdi boyunu ölç.`); return; }
     const gen = tus.ilk, yuk = m;
     const H = Math.min(f.w, f.h) * 0.3;
     let W = H * gen / yuk; W = Math.min(W, f.w * 0.6);
@@ -3413,7 +3569,8 @@ const Editor = (() => {
     const n = { t: 'bosluk', r: [x, y, W, H], tur, gen, yuk, sol: null, den: null, dusBoya: true, kapiBoya: tur === 'kapi', kod: sonrakiKod(tur, null) };
     degistir(() => notlar.push(n));
     tusKapat();
-    bildir(`${n.kod} ${fmtO(gen)} × ${fmtO(yuk)} eklendi`);
+    kaydetSimdi();
+    bildir(`${n.kod} ${cmG(gen)} × ${cmG(yuk)} cm kaydedildi`);
   }
 
   // Fotoğraf + ölçü/not işaretleri tek JPEG (paylaşım ve Drive'daki ölçülü kopya için)
