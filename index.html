@@ -73,6 +73,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .tus-izgara{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .tus{height:56px;border:2px solid var(--ink);border-radius:10px;background:var(--card);font-family:var(--f-baslik);font-weight:700;font-size:30px;display:flex;align-items:center;justify-content:center;padding:0;touch-action:manipulation}
 .tus:active{background:var(--sari)}
+.mik[data-dinliyor="1"]{background:var(--kirmizi);color:#fff}.mik[data-dinliyor="1"] span{font-size:0}.mik[data-dinliyor="1"] span::after{content:'DİNLİYORUM…';font-size:19px}
 .tus-tamam{background:var(--ink);color:var(--sari);font-size:22px}
 .tus-tamam:disabled{opacity:.35}
 @media (orientation:landscape) and (min-width:700px){
@@ -86,12 +87,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .rakam-sayfada .perde{padding-bottom:var(--rh,0px)}
 .rakam-sayfada .sayfa{padding-bottom:14px}
 .rakam-ekranda #ekran{padding-bottom:var(--rh,0px);box-sizing:border-box}
-.rakam-sayfada .bildirim,.rakam-ekranda .bildirim{bottom:calc(var(--rh,0px) + 12px)}
 @media (orientation:landscape) and (min-width:700px){
   .tus-panel.rakam{top:0}
   .rakam-sayfada .perde{padding-bottom:0;padding-right:380px}
   .rakam-ekranda #ekran{padding-bottom:0;padding-right:380px}
-  .rakam-sayfada .bildirim,.rakam-ekranda .bildirim{bottom:12px;right:392px}
 }
 @media (max-width:480px){.araclar{gap:4px;padding-left:6px;padding-right:6px}.araclar .arac{font-size:11px;padding-left:0;padding-right:0;min-width:0}}
 /* mahal not paneli: yazı + elle çizim */
@@ -153,7 +152,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .onay span{flex-grow:1}
 .onay em{font-style:normal;font-family:var(--f-baslik);font-weight:700;font-size:18px}
 .bildirim{position:absolute;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));background:var(--ink);color:#fff;border-radius:10px;padding:12px 14px;font-weight:600;z-index:30;display:flex;gap:10px;align-items:center}
-.bildirim.hata{background:var(--kirmizi)}
+.bildirim{pointer-events:none}.bildirim.hata{background:var(--kirmizi)}
 /* editor */
 .araclar{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;padding:8px 10px;background:var(--bg);flex-shrink:0}
 .arac{height:58px;border:2px solid var(--ink);border-radius:10px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:600;font-size:12px;padding:0}
@@ -515,6 +514,8 @@ const IK = {
   geriAl: '<path d="M9 7l-5 5 5 5M4 12h11a5 5 0 010 10h-3"/>',
   kapat: '<path d="M6 6l12 12M18 6L6 18"/>',
   menu: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  mik: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+  ses: '<path d="M4 9v6h4l5 4V5L8 9z" stroke-linejoin="round"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
   sec: '<path d="M5 3l14 8-6 2-2 6z" stroke-linejoin="round"/>',
   olcu: '<path d="M3 12h18M3 8v8M21 8v8"/>',
   bosluk: '<rect x="5" y="3" width="14" height="18"/><path d="M12 3v18M5 12h14"/>',
@@ -608,8 +609,20 @@ let bildirimZaman = null;
 function bildir(metin, hata = false) {
   const k = $('#bildirim-kok');
   k.innerHTML = `<div class="bildirim${hata ? ' hata' : ''}" role="status">${esc(metin)}</div>`;
+  bildirimYer();
   clearTimeout(bildirimZaman);
   bildirimZaman = setTimeout(() => { k.innerHTML = ''; }, hata ? 5000 : 2600);
+}
+/* Şerit düğmelerin ve açık panelin üstüne binmez: panel açıksa ekranın tepesinde, değilse alt düğmelerin hemen üstünde durur */
+function bildirimYer() {
+  const b = $('#bildirim-kok').firstElementChild; if (!b) return;
+  const H = innerHeight, yer = (ust, alt, sag) => { b.style.top = ust; b.style.bottom = alt; b.style.right = sag; };
+  const tp = document.querySelector('.tus-panel'), r = tp && tp.getBoundingClientRect(), yan = r && r.width < innerWidth * 0.8;
+  const sag = yan ? Math.round(innerWidth - r.left + 12) + 'px' : '12px';
+  const tepe = 'calc(8px + env(safe-area-inset-top,0px))';
+  if ($('#sayfa-kok').children.length || (tp && !yan)) { yer(tepe, 'auto', sag); return; }
+  const a = [...document.querySelectorAll('#ekran .alt')].map(x => x.getBoundingClientRect()).filter(x => x.height && x.top > H * 0.3).map(x => x.top);
+  yer('auto', (a.length ? Math.round(H - Math.min(...a)) + 10 : 12) + 'px', sag);
 }
 function hataMetni(e) {
   const c = e && e.code;
@@ -659,8 +672,113 @@ function sayfaAc(html, kurulum) {
   const acilis = Date.now();
   perde.addEventListener('click', e => { if (e.target === perde && Date.now() - acilis > 450) sayfaKapat(); });
   if (kurulum) kurulum(perde.querySelector('.sayfa'));
+  bildirimYer();
 }
-function sayfaKapat() { $('#sayfa-kok').innerHTML = ''; }
+function sayfaKapat() { $('#sayfa-kok').innerHTML = ''; Ses.sus(); bildirimYer(); }
+
+/* ===== Ses: kulaklıktan uyarı okuma ve konuşarak yazma (tabletin kendi ses motoru, ek ücret yok) ===== */
+const Ses = (() => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition, SY = window.speechSynthesis;
+  let acik = true, tani = null;
+  try { acik = localStorage.getItem('abm-ses') !== '0'; } catch (e) { /* varsayılan açık */ }
+  const trSes = () => SY ? SY.getVoices().find(v => /^tr/i.test(v.lang)) : null;
+  if (SY) SY.getVoices();
+  function de(metin, kes) {
+    if (!acik || !SY || tani) return;
+    try {
+      if (kes) SY.cancel();
+      const u = new SpeechSynthesisUtterance(metin), v = trSes();
+      u.lang = 'tr-TR'; if (v) u.voice = v; u.rate = 1.1; SY.speak(u);
+    } catch (e) { /* ses yoksa ekrandaki yazı yeter */ }
+  }
+  function ayarla() {
+    acik = !acik; try { localStorage.setItem('abm-ses', acik ? '1' : '0'); } catch (e) { /* önemsiz */ }
+    if (!SY) { bildir('Bu tarayıcı sesli okuyamıyor.', true); return; }
+    if (acik) { de('Sesli uyarı açık', true); bildir(SY.getVoices().length && !trSes() ? 'Tablette Türkçe ses yüklü görünmüyor.' : 'Sesli uyarı açık'); } else { SY.cancel(); bildir('Sesli uyarı kapalı'); }
+  }
+  const sus = () => { if (tani) { const t = tani; tani = null; try { t.abort(); } catch (e) { /* kapanmış */ } } };
+  /* Dinler; ara sonuçları ve sonucu verir */
+  function dinle(ara, sonuc, bitti) {
+    sus();
+    if (!SR) { bildir('Bu tarayıcı konuşmayı yazıya çeviremiyor. Elle yaz.', true); bitti && bitti(); return; }
+    if (SY) SY.cancel();
+    const t = new SR(); tani = t; let son = '';
+    t.lang = 'tr-TR'; t.interimResults = true; t.continuous = false; t.maxAlternatives = 1;
+    t.onresult = e => { if (tani !== t) return; son = [...e.results].map(x => x[0].transcript).join(' ').replace(/\s+/g, ' ').trim(); ara && ara(son); };
+    t.onerror = e => {
+      if (tani !== t) return;
+      const k = e.error;
+      bildir(k === 'not-allowed' || k === 'service-not-allowed' ? "Mikrofon izni yok. Chrome'a mikrofon iznini ver." : k === 'network' ? 'Konuşarak yazmak için internet gerekiyor. Elle yaz.' : k === 'audio-capture' ? 'Mikrofon bulunamadı.' : 'Duyamadım. Bir daha bas, söyle.', true);
+    };
+    t.onend = () => { const benim = tani === t; if (benim) tani = null; if (benim && son) sonuc(son); bitti && bitti(); };
+    try { t.start(); } catch (e) { tani = null; bitti && bitti(); }
+  }
+  /* Mikrofon düğmesi: söyleneni kutuya yazar */
+  function dugmeKur(b, yaz) {
+    if (!b) return;
+    b.onclick = () => {
+      if (tani) { sus(); b.dataset.dinliyor = ''; return; }
+      b.dataset.dinliyor = '1'; dinle(x => yaz(x, false), x => yaz(x, true), () => { b.dataset.dinliyor = ''; });
+    };
+  }
+  return { de, ayarla, sus, dinle, dugmeKur, acikMi: () => acik };
+})();
+const basHarf = t => String(t || '').trim().split(/\s+/).filter(Boolean).map(w => w[0].toLocaleUpperCase('tr-TR') + w.slice(1)).join(' ');
+/* "Ahmet Bey daire mahal salon" -> iş adı ve mahal. "mahal" denmezse sondaki bilinen mahal adı ayrılır. */
+function sesAyir(t) {
+  let w = String(t || '').replace(/[.,;:!?]/g, ' ').trim().split(/\s+/).filter(Boolean), m = [];
+  const k = x => x.toLocaleLowerCase('tr-TR'), at = (l, ek) => { while (l.length && ek.includes(k(l[0]))) l.shift(); return l; };
+  const i = w.findIndex(x => ['mahal', 'mahali', 'mahalli', 'mahalle', 'mahâl'].includes(k(x)) );
+  if (i >= 0 && i < w.length - 1) { m = at(w.slice(i + 1), ['adı', 'ismi']); w = w.slice(0, i); }
+  else {
+    const adlar = (S.ayarlar.mahalAdlari && S.ayarlar.mahalAdlari.length ? S.ayarlar.mahalAdlari : VARSAYILAN_ADLAR).map(a => k(a).split(/\s+/)).sort((a, b) => b.length - a.length);
+    const a = adlar.find(a => a.length < w.length && a.join(' ') === w.slice(-a.length).map(k).join(' '));
+    if (a) { m = w.slice(-a.length); w = w.slice(0, -a.length); }
+  }
+  if (w.length > 1 && (k(w[0]) === 'işin' || (k(w[0]) === 'iş' && !['merkezi', 'yeri', 'hanı', 'bankası'].includes(k(w[1]))))) w = at(w.slice(1), ['adı', 'ismi']);
+  return { is: basHarf(w.join(' ')), mahal: basHarf(m.join(' ')) };
+}
+/* Yeni keşfi konuşarak aç */
+function sesliKesif() {
+  sayfaAc(`${sayfaBas('İşin adını söyle')}
+    <button type="button" class="btn mik" data-mik="1" style="min-height:64px">${ikon('mik', 26)}<span>SÖYLE</span></button>
+    <p class="not-kucuk" style="margin:0;font-size:15px">Örnek: <b>Ahmet Bey daire, mahal salon</b></p>
+    <div class="izgara2"><label class="alan" for="sk-is"><span class="etiket">İş adı</span><input id="sk-is" class="yazi" type="text" autocomplete="off"></label>
+    <label class="alan" for="sk-m"><span class="etiket">Mahal</span><input id="sk-m" class="yazi" type="text" autocomplete="off"></label></div>
+    <label for="dosya-kamera" class="btn btn-sari" data-sk-foto="1" role="button" tabindex="0" style="min-height:64px;cursor:pointer">${ikon('kamera', 26)} FOTO ÇEK</label>`, el => {
+    const i = el.querySelector('#sk-is'), m = el.querySelector('#sk-m'), b = el.querySelector('[data-mik]');
+    el.querySelector('[data-kapat]').onclick = sayfaKapat;
+    Ses.dugmeKur(b, (x, son) => { const a = sesAyir(x); i.value = a.is; m.value = a.mahal; if (son) setTimeout(() => Ses.de(`${a.is}${a.mahal ? ', ' + a.mahal : ''}`, true), 150); });
+    kameraBagla(el.querySelector('[data-sk-foto]'), () => { Ses.sus(); return { otomatik: true, yeniKesif: true, isAd: i.value.trim(), mahalAd: m.value.trim() }; });
+    b.click();
+  });
+}
+/* Açık mahalin adını konuşarak koy */
+function sesliMahal(mid, sonra) {
+  sayfaAc(`${sayfaBas('Mahalin adını söyle')}
+    <button type="button" class="btn mik" data-mik="1" style="min-height:64px">${ikon('mik', 26)}<span>SÖYLE</span></button>
+    <label class="alan" for="sm-ad"><span class="etiket">Mahal adı</span><input id="sm-ad" class="yazi" type="text" autocomplete="off"></label>
+    <button type="button" class="btn btn-siyah" data-kaydet="1">KAYDET</button>`, el => {
+    const a = el.querySelector('#sm-ad'), b = el.querySelector('[data-mik]');
+    const kay = () => {
+      const m = mahal(mid), ad = mahalAdiBos(a.value.trim(), mid); if (!m || !ad) { bildir('Mahal adı boş', true); return; }
+      const v = { ...m, ad }; delete v.id;
+      S.mahaller = S.mahaller.map(x => x.id === mid ? { id: mid, ...v } : x);
+      kaydet(`projeler/${S.pid}/mahaller/${mid}`, v); mahalAdiOgren(ad); projeDokun(); sayfaKapat(); sonra && sonra(ad); bildir(`Mahal adı: ${ad}`); Ses.de(`Mahal ${ad}`, true);
+    };
+    el.querySelector('[data-kapat]').onclick = sayfaKapat;
+    el.querySelector('[data-kaydet]').onclick = kay;
+    Ses.dugmeKur(b, (x, son) => { const y = sesAyir('x mahal ' + x.replace(/^mahal(in)?( adı)?\s+/i, '')).mahal; a.value = y; if (son) setTimeout(kay, 50); });
+    b.click();
+  });
+}
+/* Aynı ad varsa numara ekler: Oda, Oda 2 */
+function mahalAdiBos(ad, haric) {
+  if (!ad) return '';
+  const kul = new Set(S.mahaller.filter(x => x.id !== haric).map(x => buyukTr(x.ad))); let y = ad, n = 2;
+  while (kul.has(buyukTr(y))) y = `${ad} ${n++}`;
+  return y;
+}
 
 /* ===== Lazer metre (Bosch GLM 50-27 CG, Bluetooth) =====
    Metrenin tuşuyla alınan uzunluk, açık olan ölçü paneline cm olarak düşer; onay (TAMAM) kullanıcıda.
@@ -679,14 +797,14 @@ const Metre = (() => {
   }
   function olay(v) { // v: 0x55 çerçevesinin verisi
     if (v.length < 8) return;
-    if (v[0] === 0xFE) { bildir('Metre ölçemedi. Yeniden dene.', true); return; }
+    if (v[0] === 0xFE) { bildir('Metre ölçemedi. Yeniden dene.', true); Ses.de('Metre ölçemedi, yeniden dene', true); return; }
     if (v[0] !== 0x06 || v[2] === sonSayac) return;
     const m = new DataView(Uint8Array.from(v).buffer).getFloat32(4, true);
     if (!isFinite(m) || m <= 0 || m > 60) return;
     sonSayac = v[2];
     const cm = String(Math.round(m * 1000) / 10).replace('.', ',');
     if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { /* önemsiz */ } }
-    if (!alicilar.some(a => a(cm))) bildir(`Metre: ${cm} cm. Kaydedilmedi: önce ölçünün yerine dokun, sonra ölç.`, true);
+    if (!alicilar.some(a => a(cm))) { bildir(`Metre: ${cm} cm. Kaydedilmedi: önce çizgiyi çek, sonra ölç.`, true); Ses.de('Kaydedilmedi. Önce çizgiyi çek', true); }
   }
   function veri(e) {
     const dv = e.target.value;
@@ -707,7 +825,7 @@ const Metre = (() => {
     try {
       if (!cihaz) {
         cihaz = await navigator.bluetooth.requestDevice(hepsi ? { acceptAllDevices: true, optionalServices: [SERVIS] } : { filters: [{ services: [SERVIS] }, { namePrefix: 'GLM' }, { namePrefix: 'Bosch' }], optionalServices: [SERVIS] });
-        cihaz.addEventListener('gattserverdisconnected', () => { const b = hal === 'bagli'; kanal = null; halYaz('yok'); if (b) bildir('Metre bağlantısı koptu. Elle yazabilir ya da yeniden bağlanabilirsin.', true); });
+        cihaz.addEventListener('gattserverdisconnected', () => { const b = hal === 'bagli'; kanal = null; halYaz('yok'); if (b) { bildir('Metre bağlantısı koptu. Elle yazabilir ya da yeniden bağlanabilirsin.', true); Ses.de('Metre bağlantısı koptu', true); } });
       }
       halYaz('baglaniyor');
       const sunucu = await cihaz.gatt.connect();
@@ -716,7 +834,7 @@ const Metre = (() => {
       kanal.addEventListener('characteristicvaluechanged', veri);
       await kanal.startNotifications();
       await kanal.writeValueWithResponse(ESITLE);
-      hepsi = false; halYaz('bagli'); bildir('Metre bağlandı');
+      hepsi = false; halYaz('bagli'); bildir('Metre bağlandı'); Ses.de('Metre bağlandı', true);
     } catch (e) {
       const ad = (e && e.name) || 'Hata', secildi = !!cihaz;
       if (cihaz && cihaz.gatt.connected) cihaz.gatt.disconnect();
@@ -897,6 +1015,7 @@ function git(ekran, ek = {}) {
   Object.assign(S, ek);
   S.ekran = ekran;
   ciz();
+  bildirimYer();
 }
 function ciz() {
   const k = $('#ekran');
@@ -918,6 +1037,7 @@ function cizProjeler(k) {
     </div>
     <div class="govde">
       ${Metre.dugme()}
+      <button type="button" class="btn btn-kucuk" data-ses="1">${ikon('ses', 20)} <span>SESLİ UYARI ${Ses.acikMi() ? 'AÇIK' : 'KAPALI'}</span></button>
       ${liste.length ? liste.map(p => `
         <button type="button" class="kart" data-proje="${esc(p.id)}" style="text-align:left;cursor:pointer">
           <span class="kart-bas"><b>${esc(p.ad || 'Adsız keşif')}</b><span class="olcu"></span>${ikon('ileri', 20, 2.4)}</span>
@@ -928,12 +1048,14 @@ function cizProjeler(k) {
           <ol><li>Metreye bağlan, sonra <b style="font-size:inherit">YENİ KEŞİF</b>: kamera açılır, isim sorulmaz.</li><li>Duvarı çek, üstüne çizgi çek, metreye bas: rakam kendiliğinden kaydolur.</li><li>Oda bitince <b style="font-size:inherit">YENİ MAHAL</b>.</li><li>Çıkmadan <b style="font-size:inherit">EKSİK VAR MI?</b> düğmesine bak. İsimleri ofiste düzeltirsin.</li></ol>
         </div>`}
     </div>
-    <div class="alt"><label for="dosya-kamera" class="btn btn-sari" data-yeni-kesif="1" role="button" tabindex="0" style="min-height:64px;cursor:pointer">${ikon('kamera', 26)} YENİ KEŞİF</label>
+    <div class="alt"><div style="display:grid;gap:8px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)"><label for="dosya-kamera" class="btn btn-sari" data-yeni-kesif="1" role="button" tabindex="0" style="min-height:64px;cursor:pointer">${ikon('kamera', 26)} YENİ KEŞİF</label><button type="button" class="btn" data-sesli-kesif="1" style="min-height:64px;padding:0 6px">${ikon('mik', 24)} ADINI SÖYLE</button></div>
       <div class="izgara3"><button type="button" class="btn btn-kucuk" data-yeni-proje="1">İSİMLE AÇ</button><button type="button" class="btn btn-kucuk" data-drive-ac="1">DRIVE'DAN AÇ</button><label for="dosya-yedek" class="btn btn-kucuk" data-yedek-yukle="1" role="button" tabindex="0" style="cursor:pointer">YEDEKTEN YÜKLE</label></div></div>`;
   const yy = k.querySelector('[data-yedek-yukle]');
   yy.addEventListener('click', () => { const inp = document.getElementById('dosya-yedek'); if (inp) inp.value = ''; });
   yy.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); yy.click(); } });
   k.querySelectorAll('[data-proje]').forEach(b => b.onclick = () => projeAc(b.dataset.proje));
+  k.querySelector('[data-ses]').onclick = e => { Ses.ayarla(); e.currentTarget.querySelector('span').textContent = 'SESLİ UYARI ' + (Ses.acikMi() ? 'AÇIK' : 'KAPALI'); };
+  k.querySelector('[data-sesli-kesif]').onclick = sesliKesif;
   k.querySelector('[data-yeni-proje]').onclick = () => projeSayfasi(null);
   kameraBagla(k.querySelector('[data-yeni-kesif]'), () => ({ otomatik: true, yeniKesif: true }));
   k.querySelector('[data-drive-ac]').onclick = () => DriveSync.acSayfasi();
@@ -1143,19 +1265,20 @@ function kameraBagla(b, bekleyen) {
   b.addEventListener('click', () => { S.bekleyenFoto = bekleyen(); const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; });
   b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
 }
-async function otomatikKesif() {
+async function otomatikKesif(isAd) {
   const t = new Date(), iki = x => String(x).padStart(2, '0'), simdi = t.toISOString(), id = Depo.yeniId();
   let ad = `${iki(t.getDate())}.${iki(t.getMonth() + 1)}.${t.getFullYear()} ${iki(t.getHours())}.${iki(t.getMinutes())}`;
-  if (S.projeler.some(x => x.ad === ad)) ad += '.' + iki(t.getSeconds());
+  if (isAd) { ad = isAd; for (let n = 2; S.projeler.some(x => buyukTr(x.ad) === buyukTr(ad)); n++) ad = `${isAd} ${n}`; }
+  else if (S.projeler.some(x => x.ad === ad)) ad += '.' + iki(t.getSeconds());
   const veri = { ad, musteri: '', adres: '', guncelleme: simdi, tarih: simdi, olusturma: simdi };
   S.projeler = S.projeler.concat([{ id, ...veri }]);
   await kaydet(`projeler/${id}`, veri);
   S.pid = id; projeyeAbone(id);
 }
-async function otomatikMahal() {
+async function otomatikMahal(mAd) {
   const kul = new Set(S.mahaller.map(x => buyukTr(x.ad))); let n = S.mahaller.length + 1;
   while (kul.has(buyukTr('Mahal ' + n))) n++;
-  const id = Depo.yeniId(), veri = { ad: 'Mahal ' + n, en: null, boy: null, h: null, olusturma: new Date().toISOString(), sira: S.mahaller.reduce((a, x) => Math.max(a, x.sira || 0), 0) + 1 };
+  const id = Depo.yeniId(), veri = { ad: mahalAdiBos(mAd) || 'Mahal ' + n, en: null, boy: null, h: null, olusturma: new Date().toISOString(), sira: S.mahaller.reduce((a, x) => Math.max(a, x.sira || 0), 0) + 1 };
   S.mahaller = S.mahaller.concat([{ id, ...veri }]);
   await kaydet(`projeler/${S.pid}/mahaller/${id}`, veri);
   if (!mahal(id)) S.mahaller = S.mahaller.concat([{ id, ...veri }]);
@@ -1166,7 +1289,7 @@ function eksikler() {
   const l = [];
   mahalSirali().forEach(m => {
     numaraTamamla(m.id);
-    const fl = mahalFotolari(m.id), ekle = (metin, fid, bilgi) => l.push({ mahal: m.ad, metin, fid: fid || null, bilgi: !!bilgi });
+    const fl = mahalFotolari(m.id), ekle = (metin, fid, bilgi) => l.push({ mid: m.id, mahal: m.ad, metin, fid: fid || null, bilgi: !!bilgi });
     if (!fl.length) { ekle('fotoğraf yok'); return; }
     fl.forEach(f => (f.notlar || []).forEach(n => {
       if (n.t === 'olcu' && !(n.deger > 0)) ekle(`${fotoAdi(f)}: ${n.no} numaralı çizginin rakamı yok`, f.id);
@@ -1176,11 +1299,31 @@ function eksikler() {
     const g = new Map(); fl.forEach(f => { if (duvarMi(f.yuzey) && f.gen != null && !g.has(f.yuzey)) g.set(f.yuzey, f.gen); });
     const d = [...g.values()];
     if (d.length < 4) ekle(d.length ? `${d.length} duvar ölçülmüş. Kapalı odada en az 4 duvar olur.` : 'hiç duvar ölçülmemiş');
-    if (d.length === 4) [[0, 2], [1, 3]].forEach(([a, b]) => { const x = Math.round(Math.abs(d[a] - d[b]) * 1000) / 10; if (x > 5) ekle(`karşılıklı ${a + 1}. ve ${b + 1}. duvar ${fmtO(x)} cm farklı. Girinti yoksa birini yeniden ölç.`); });
+    if (d.length === 4) [[0, 2], [1, 3]].forEach(([a, b]) => { const x = Math.round(Math.abs(d[a] - d[b]) * 1000) / 10; if (x > 5) ekle(`karşılıklı ${a + 1}. ve ${b + 1}. duvar ${cmG(x / 100)} cm farklı. Girinti yoksa birini yeniden ölç.`); });
     const bos = fl.filter(f => f.ref && !(f.notlar || []).length).length;
     if (bos) ekle(`${bos} fotoğraf ölçüsüz (sadece fotoğraf)`, null, true);
   });
   return l;
+}
+/* Ölçerken anında uyarı: 4 duvar bitti yükseklik yok, karşılıklı duvar tutmuyor... Aynı şeyi iki kez söylemez */
+const soylenen = new Set();
+function canliUyari(mid, rol) {
+  const m = mahal(mid); if (!m) return '';
+  const fl = mahalFotolari(mid), g = new Map(); fl.forEach(f => { if (duvarMi(f.yuzey) && f.gen != null && !g.has(f.yuzey)) g.set(f.yuzey, f.gen); });
+  const d = [...g.values()], h = m.h != null || fl.some(f => f.yuk != null), l = [];
+  const bir = (k, x) => { k = mid + k; if (!soylenen.has(k)) { soylenen.add(k); l.push(x); } };
+  if (d.length === 4) [[0, 2], [1, 3]].forEach(([a, b]) => { const x = Math.round(Math.abs(d[a] - d[b]) * 1000) / 10; if (x > 5) bir(`k${a}-${d[a]}-${d[b]}`, `${a + 1}. ve ${b + 1}. duvar ${cmG(x / 100)} cm farklı`); });
+  if (d.length >= 4 && !h) bir('h', `${d.length} duvar ölçüldü, yükseklik kaldı`);
+  if (rol === 'yuk' && d.length < 4) bir('d' + d.length, `${d.length} duvar ölçüldü`);
+  return l.join('. ');
+}
+/* Odadan çıkarken: eksik varsa söyler, yolu kesmez */
+function cikisUyarisi(mid) {
+  const m = mahal(mid); if (!m) return '';
+  if (!mahalFotolari(mid).some(f => (f.notlar || []).some(n => n.t === 'olcu' || n.t === 'bosluk'))) return ''; // sadece fotoğraf çekilen oda
+  const l = eksikler().filter(x => x.mid === mid && !x.bilgi); if (!l.length) return '';
+  const t = `${m.ad}: ${l.slice(0, 3).map(x => x.metin.replace(' Kapalı odada en az 4 duvar olur.', '').replace(/\.$/, '')).join(', ')}${l.length > 3 ? ` ve ${l.length - 3} eksik daha` : ''}`;
+  Ses.de(t, true); return t;
 }
 function eksikSayfasi() {
   const l = eksikler(), e = l.filter(x => !x.bilgi);
@@ -1288,8 +1431,8 @@ async function dosyaSecildi(e) {
   let islenen;
   try { islenen = await fotoIsle(dosyalar[0]); }
   catch (err) { sayfaKapat(); bildir('Fotoğraf okunamadı. Başka bir fotoğraf dene.', true); return; }
-  if (bf0.yeniKesif) { await otomatikKesif(); bf0.yeniMahal = true; }
-  if (bf0.yeniMahal) bf0.mid = await otomatikMahal();
+  if (bf0.yeniKesif) { await otomatikKesif(bf0.isAd); bf0.yeniMahal = true; }
+  if (bf0.yeniMahal) bf0.mid = await otomatikMahal(bf0.mahalAd);
   if (bf0.otomatik && bf0.mid && mahal(bf0.mid)) {
     const m = mahal(bf0.mid), y = bf0.y || sonrakiDuvar(bf0.mid), v = anaFoto(bf0.mid, y) || yuzeyVarsayilanOlcu(m, y);
     const fid = await fotoKaydet({ mid: bf0.mid, y, gen: v.gen, yuk: v.yuk, yuk2: bf0.y ? v.yuk2 : null, bf: islenen });
@@ -1298,6 +1441,7 @@ async function dosyaSecildi(e) {
     if (y === 'Genel') { git('proje'); bildir(`${fotoAdi(foto(fid))} kaydedildi`); return; }
     git('editor', { fid });
     if (foto(fid).ek) { bildir(`${fotoAdi(foto(fid))} kaydedildi. İstersen bunun da üstüne ölçü al.`); return; }
+    if (bf0.uyari) { bildir(bf0.uyari, true); return; }
     bildir(bf0.yeniMahal ? `${m.ad} açıldı. Duvara çizgi çek, metreye bas.` : 'Çizgi çek, metreye bas. Ölçmeyeceksen devam et.');
     return;
   }
@@ -2698,6 +2842,7 @@ const Editor = (() => {
       <div class="bas">
         <button class="ikon-btn" type="button" data-geri="1" aria-label="Mahallere dön">${ikon('geri', 26)}</button>
         <div class="baslik"><b>${esc((m ? m.ad : 'Mahal') + ' · ' + fotoAdi(f))}</b><span data-alt-baslik="1"></span></div>
+        <button class="ikon-btn" type="button" data-mahal-soyle="1" aria-label="Mahal adını söyle">${ikon('mik', 24)}</button>
         <button class="ikon-btn" type="button" data-paylas="1" aria-label="Ölçülü fotoğrafı paylaş">${ikon('paylas', 24)}</button>
         <button class="ikon-btn" type="button" data-not-ac="1" aria-label="Mahal notları ve çizimler">${ikon('defter', 24)}</button>
         <button class="ikon-btn" type="button" data-geri-al="1" aria-label="Geri al">${ikon('geriAl', 24)}</button>
@@ -2726,8 +2871,9 @@ const Editor = (() => {
     altBaslikYaz();
     if (f.ref) Depo.fotoURL(f.ref).then(u => { if (u) el.img.src = u; });
     k.querySelector('[data-geri]').onclick = () => git('proje');
-    k.querySelector('[data-bitti]').onclick = () => git('proje');
-    kameraBagla(k.querySelector('[data-yeni-mahal-cek]'), () => { if (kirli) kaydetSimdi(); return { otomatik: true, yeniMahal: true }; });
+    k.querySelector('[data-bitti]').onclick = () => { if (kirli) kaydetSimdi(); const u = cikisUyarisi(f.mahalId); git('proje'); if (u) bildir(u, true); };
+    k.querySelector('[data-mahal-soyle]').onclick = () => { if (tus) tusKapat(); sesliMahal(f.mahalId, ad => { k.querySelector('.baslik b').textContent = ad + ' · ' + fotoAdi(f); }); };
+    kameraBagla(k.querySelector('[data-yeni-mahal-cek]'), () => { if (kirli) kaydetSimdi(); return { otomatik: true, yeniMahal: true, uyari: cikisUyarisi(f.mahalId) }; });
     const sonr = k.querySelector('[data-sonraki]');
     if (sonr) sonr.addEventListener('click', () => { if (kirli) kaydetSimdi(); S.bekleyenFoto = { mid: f.mahalId, otomatik: true }; const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; });
     const sonrK = k.querySelector('[data-sonraki-kroki]');
@@ -3307,10 +3453,12 @@ const Editor = (() => {
     let etk = em ? em[1] : ''; const govde = em ? n.metin.slice(em[0].length) : n.metin || '';
     sayfaAc(`${sayfaBas(i == null ? 'Not' : 'Notu düzenle')}
       <div class="izgara3">${ETIKET.map(a => `<button type="button" class="cip" data-etk="${a}" aria-pressed="${etk === a}" style="justify-content:center;min-height:56px">${a}</button>`).join('')}</div>
-      <label class="alan" for="n-m"><span class="etiket">Ayrıntı (boş kalabilir · klavyedeki mikrofonla söyleyebilirsin)</span><textarea id="n-m" rows="3" placeholder="Örn. boya, alçıpan, priz değişecek">${esc(govde)}</textarea></label>
-      <button type="button" class="btn btn-siyah" data-kaydet="1">KAYDET</button>`,
+      <label class="alan" for="n-m"><span class="etiket">Ayrıntı (boş kalabilir)</span><textarea id="n-m" rows="3" placeholder="Örn. boya, alçıpan, priz değişecek">${esc(govde)}</textarea></label>
+      <div class="izgara2"><button type="button" class="btn mik" data-mik="1">${ikon('mik', 24)}<span>SÖYLE</span></button>
+      <button type="button" class="btn btn-siyah" data-kaydet="1">KAYDET</button></div>`,
       s_ => {
-        const t = s_.querySelector('#n-m');
+        const t = s_.querySelector('#n-m'); let once = null;
+        Ses.dugmeKur(s_.querySelector('[data-mik]'), (x, son) => { if (once == null) once = t.value.trim(); t.value = (once ? once + ' ' : '') + x; if (son) once = null; });
         s_.querySelectorAll('[data-etk]').forEach(b => b.onclick = () => { etk = etk === b.dataset.etk ? '' : b.dataset.etk; s_.querySelectorAll('[data-etk]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.etk === etk))); });
         s_.querySelector('[data-kapat]').onclick = () => { sayfaKapat(); cizSvg(); };
         s_.querySelector('[data-kaydet]').onclick = () => {
@@ -3444,6 +3592,8 @@ const Editor = (() => {
   function tusKapat() {
     document.removeEventListener('keydown', tusKlavye);
     if (!tus) return;
+    const yarim = tus.ok || !tus.sade ? '' : tus.cizgi ? 'Çizginin ölçüsü alınmadı' : tus.adim === 1 ? `${(KAPI_TUR.find(x => x[0] === tus.tur) || [])[1]} boyu ölçülmedi, kaydedilmedi` : '';
+    if (yarim) { bildir(yarim, true); Ses.de(yarim, true); }
     tus = null;
     const pnl = el.k && el.k.querySelector('[data-tus-panel]');
     if (pnl) pnl.remove();
@@ -3470,6 +3620,7 @@ const Editor = (() => {
     tusGuncelle();
     cizSvg();
     tusGorunur();
+    bildirimYer();
   }
   function tusGuncelle() {
     const pnl = el.k && el.k.querySelector('[data-tus-panel]');
@@ -3533,12 +3684,14 @@ const Editor = (() => {
     sonEkle(tus.deger);
     const p = tus.p, tur = tus.tur;
     if (tus.cizgi) {
+      tus.ok = true;
       const c = tus.cizgi, rol = otoRol(c, m), n = { t: 'olcu', a: c.a, b: c.b, v: fmtO(m), deger: m, etiket: '' };
       if (rol) n.rol = rol;
       tusKapat();
       degistir(() => notlar.push(n));
       kaydetSimdi();
-      bildir(`${cmG(m)} cm kaydedildi${rol === 'gen' ? alanYuzey() ? ' · en' : ' · duvar' : rol === 'yuk' ? alanYuzey() ? ' · boy' : ' · oda yüksekliği' : ' · ayrıntı'}`);
+      const ne = rol === 'gen' ? alanYuzey() ? 'en' : 'duvar' : rol === 'yuk' ? alanYuzey() ? 'boy' : 'oda yüksekliği' : 'ayrıntı', uy = canliUyari(f.mahalId, rol);
+      bildir(`${cmG(m)} cm kaydedildi · ${ne}${uy ? '. ' + uy : ''}`); Ses.de(`${ne} ${cmG(m)}${uy ? '. ' + uy : ''}`, true);
       return;
     }
     if (tur === 'gen' || tur === 'yuk') {
@@ -3561,15 +3714,16 @@ const Editor = (() => {
       return;
     }
     // kapı / pencere: önce genişlik sonra yükseklik
-    if (tus.adim === 0) { tus.ilk = m; tus.adim = 1; tus.deger = ''; tusGuncelle(); if (tus.sade) bildir(`Eni ${cmG(m)} cm. Şimdi boyunu ölç.`); return; }
+    if (tus.adim === 0) { tus.ilk = m; tus.adim = 1; tus.deger = ''; tusGuncelle(); if (tus.sade) { bildir(`Eni ${cmG(m)} cm. Şimdi boyunu ölç.`); Ses.de(`Eni ${cmG(m)}. Şimdi boyu`, true); } return; }
     const gen = tus.ilk, yuk = m;
     const H = Math.min(f.w, f.h) * 0.3;
     let W = H * gen / yuk; W = Math.min(W, f.w * 0.6);
     const x = Math.max(0, Math.min(f.w - W, p[0] - W / 2)), y = Math.max(0, Math.min(f.h - H, p[1] - H / 2));
     const n = { t: 'bosluk', r: [x, y, W, H], tur, gen, yuk, sol: null, den: null, dusBoya: true, kapiBoya: tur === 'kapi', kod: sonrakiKod(tur, null) };
     degistir(() => notlar.push(n));
-    tusKapat();
+    tus.ok = true; tusKapat();
     kaydetSimdi();
+    Ses.de(`Boyu ${cmG(yuk)}. Kaydedildi`, true);
     bildir(`${n.kod} ${cmG(gen)} × ${cmG(yuk)} cm kaydedildi`);
   }
 
