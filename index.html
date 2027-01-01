@@ -685,19 +685,39 @@ function sayfaAc(html, kurulum) {
 function sayfaKapat() { $('#sayfa-kok').innerHTML = ''; Ses.sus(); bildirimYer(); }
 
 /* ===== Ses: kulaklıktan uyarı okuma ve konuşarak yazma (tabletin kendi ses motoru, ek ücret yok) ===== */
+/* Android aynı sözü büyüterek tekrar tekrar verir: "salon", "salon duvarı" -> yalnız en uzunu kalır */
+function sozBirlestir(l) {
+  const c = [];
+  l.map(x => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean).forEach(x => {
+    const a = c[c.length - 1], k = y => y.toLocaleLowerCase('tr-TR');
+    if (a && k(x).startsWith(k(a))) c[c.length - 1] = x; else if (!(a && k(a).startsWith(k(x)))) c.push(x);
+  });
+  return c.join(' ');
+}
+/* Son olaylar: sorun olunca bakılır. Anahtar yazılmaz. Drive kaydına da eklenir. */
+const Gunluk = (() => {
+  let l = []; try { l = JSON.parse(localStorage.getItem('abm-gunluk')) || []; } catch (e) { l = []; }
+  return { yaz: m => { l = l.concat(`${new Date().toLocaleString('tr-TR')} · ${String(m).replace(/sk-ant-[\w-]+/g, '***').slice(0, 300)}`).slice(-60); try { localStorage.setItem('abm-gunluk', JSON.stringify(l)); } catch (e) { /* önemsiz */ } }, al: () => l.slice() };
+})();
 const Ses = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, SY = window.speechSynthesis;
-  let acik = true, tani = null;
+  let acik = true, tani = null, sesSira = 0, sonSes = null, bitir = null;
   try { acik = localStorage.getItem('abm-ses') !== '0'; } catch (e) { /* varsayılan açık */ }
   const trSes = () => SY ? SY.getVoices().find(v => /^tr/i.test(v.lang)) : null;
   if (SY) SY.getVoices();
   function de(metin, kes) {
     if (!acik || !SY || tani) return;
-    try {
-      if (kes) SY.cancel();
-      const u = new SpeechSynthesisUtterance(metin), v = trSes();
-      u.lang = 'tr-TR'; if (v) u.voice = v; u.rate = 1.1; SY.speak(u);
-    } catch (e) { /* ses yoksa ekrandaki yazı yeter */ }
+    const sira = ++sesSira;
+    const soyle = deneme => {
+      if (sira !== sesSira && kes) return;
+      try {
+        const u = new SpeechSynthesisUtterance(metin), v = trSes(); let basladi = false;
+        u.lang = 'tr-TR'; if (v) u.voice = v; u.rate = 1.1; u.onstart = () => { basladi = true; }; sonSes = u; SY.resume && SY.resume(); SY.speak(u);
+        u.onerror = e => { if (e && e.error && !/interrupted|canceled/.test(e.error)) Gunluk.yaz('ses okunamadı: ' + e.error); };
+        setTimeout(() => { if (basladi || u.bitti || sira !== sesSira || tani) return; if (deneme < 1) { Gunluk.yaz('ses başlamadı, yeniden deneniyor'); SY.cancel(); setTimeout(() => soyle(deneme + 1), 300); } else Gunluk.yaz('ses hiç başlamadı'); }, 2500);
+      } catch (e) { /* ses yoksa ekrandaki yazı yeter */ }
+    };
+    if (kes && (SY.speaking || SY.pending)) { SY.cancel(); setTimeout(() => soyle(0), 250); } else soyle(0);
   }
   function ayarla() {
     acik = !acik; try { localStorage.setItem('abm-ses', acik ? '1' : '0'); } catch (e) { /* önemsiz */ }
@@ -710,26 +730,29 @@ const Ses = (() => {
     sus();
     if (!SR) { bildir('Bu tarayıcı konuşmayı yazıya çeviremiyor. Elle yaz.', true); bitti && bitti(); return; }
     if (SY) SY.cancel();
-    const t = new SR(); tani = t; let son = '';
-    t.lang = 'tr-TR'; t.interimResults = true; t.continuous = false; t.maxAlternatives = 1;
-    t.onresult = e => { if (tani !== t) return; son = [...e.results].map(x => x[0].transcript).join(' ').replace(/\s+/g, ' ').trim(); ara && ara(son); };
+    const t = new SR(); tani = t; let son = '', z = null, hataVar = false;
+    const kapat = () => { clearTimeout(z); try { t.stop(); } catch (e) { /* kapanmış */ } };
+    bitir = kapat;
+    t.lang = 'tr-TR'; t.interimResults = true; t.continuous = true; t.maxAlternatives = 1;
+    t.onresult = e => { if (tani !== t) return; son = sozBirlestir([...e.results].map(x => x[0].transcript)); ara && ara(son); clearTimeout(z); z = setTimeout(kapat, 2000); };
     t.onerror = e => {
-      if (tani !== t) return;
-      const k = e.error;
-      bildir(k === 'not-allowed' || k === 'service-not-allowed' ? "Mikrofon izni yok. Chrome'a mikrofon iznini ver." : k === 'network' ? 'Konuşarak yazmak için internet gerekiyor. Elle yaz.' : k === 'audio-capture' ? 'Mikrofon bulunamadı.' : 'Duyamadım. Bir daha bas, söyle.', true);
+      if (tani !== t || e.error === 'aborted') return;
+      const k = e.error; hataVar = true; Gunluk.yaz('dinleme: ' + k);
+      bildir(k === 'not-allowed' || k === 'service-not-allowed' ? "Mikrofon izni yok. Chrome'a mikrofon iznini ver." : k === 'network' ? 'Konuşarak yazmak için internet gerekiyor. Elle yaz.' : k === 'audio-capture' ? 'Mikrofon kullanılamıyor. Claude uygulamasındaki görüşme açıksa kapat.' : 'Duyamadım. Bir daha bas, söyle.', true);
     };
-    t.onend = () => { const benim = tani === t; if (benim) tani = null; if (benim && son) sonuc(son); bitti && bitti(); };
+    t.onend = () => { clearTimeout(z); const benim = tani === t; if (benim) { tani = null; bitir = null; if (son) { Gunluk.yaz('duyulan: ' + son); sonuc(son); } else if (!hataVar) bildir('Duyamadım. Bir daha bas, söyle.', true); } bitti && bitti(); };
+    z = setTimeout(kapat, 12000);
     try { t.start(); } catch (e) { tani = null; bitti && bitti(); }
   }
   /* Mikrofon düğmesi: söyleneni kutuya yazar */
   function dugmeKur(b, yaz) {
     if (!b) return;
     b.onclick = () => {
-      if (tani) { sus(); b.dataset.dinliyor = ''; return; }
+      if (tani) { bitir && bitir(); return; }
       b.dataset.dinliyor = '1'; dinle(x => yaz(x, false), x => yaz(x, true), () => { b.dataset.dinliyor = ''; });
     };
   }
-  return { de, ayarla, sus, dinle, dugmeKur, acikMi: () => acik };
+  return { de, ayarla, sus, dinle, dugmeKur, acikMi: () => acik, dinliyor: () => !!tani, tamam: () => bitir && bitir() };
 })();
 const basHarf = t => String(t || '').trim().split(/\s+/).filter(Boolean).map(w => w[0].toLocaleUpperCase('tr-TR') + w.slice(1)).join(' ');
 /* "Ahmet Bey daire mahal salon" -> iş adı ve mahal. "mahal" denmezse sondaki bilinen mahal adı ayrılır. */
@@ -1041,7 +1064,7 @@ function cizProjeler(k) {
   const liste = S.projeler.slice().sort((a, b) => (b.guncelleme || '').localeCompare(a.guncelleme || ''));
   k.innerHTML = `
     <div class="bas" style="padding:10px 14px">
-      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v29</span></span></div>
+      <div class="marka" style="flex-grow:1"><span class="abm">ABM</span><span class="ad"><b>KEŞİF ve METRAJ</b><span>${modMetni()} · v29.2</span></span></div>
     </div>
     <div class="govde">
       ${Metre.dugme()}
@@ -1438,25 +1461,26 @@ Kurallar:
     const govde = { model: MODEL, max_tokens: 3000, system: KURAL, messages: (onceki || []).concat([{ role: 'user', content: icerik }]) };
     if (sade < 2) govde.output_config = sade === 0 ? { effort: 'low', format: { type: 'json_schema', schema: SEMA } } : { format: { type: 'json_schema', schema: SEMA } };
     else govde.system += `\nCevabın YALNIZ şu şemaya uyan JSON olsun: ${JSON.stringify(SEMA)}`;
-    const k = new AbortController(), z = setTimeout(() => k.abort(), 60000);
+    const k = new AbortController(), z = setTimeout(() => k.abort(), 45000), t0 = Date.now(), gonder = JSON.stringify(govde), boyut = gonder.length;
     let y, v;
     try {
-      y = await fetch(ADRES, { method: 'POST', signal: k.signal, headers: { 'content-type': 'application/json', 'x-api-key': oku_('abm-claude-anahtar') || '', 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify(govde) });
+      y = await fetch(ADRES, { method: 'POST', signal: k.signal, headers: { 'content-type': 'application/json', 'x-api-key': oku_('abm-claude-anahtar') || '', 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' }, body: gonder });
       v = await y.json();
-    } catch (e) { throw Object.assign(new Error(navigator.onLine === false ? 'İnternet yok. Ölçmeye devam et.' : 'Claude ile bağlantı kurulamadı. Ölçmeye devam et.'), { ag: true }); }
+    } catch (e) { Gunluk.yaz(`Claude bağlantı hatası: ${e && e.name} ${e && e.message} · ${((Date.now() - t0) / 1000).toFixed(1)} sn · ${Math.round(boyut / 1024)} KB`); throw Object.assign(new Error(e && e.name === 'AbortError' ? 'Claude 45 saniyede cevap vermedi. Ölçmeye devam et.' : navigator.onLine === false ? 'İnternet yok. Ölçmeye devam et.' : 'Claude ile bağlantı kurulamadı. Ölçmeye devam et.'), { ag: true }); }
     finally { clearTimeout(z); }
+    Gunluk.yaz(`Claude ${y.status} · ${((Date.now() - t0) / 1000).toFixed(1)} sn · ${Math.round(boyut / 1024)} KB`);
     if (!y.ok) {
       const h = v && v.error || {};
       if (y.status === 400 && sade < 2 && /output_config|effort|format|schema/i.test(h.message || '')) { sade++; return cagir(icerik, onceki); }
-      console.error('Claude', y.status, h.type, h.message);
+      console.error('Claude', y.status, h.type, h.message); Gunluk.yaz(`Claude hata: ${h.type} ${h.message}`);
       throw Object.assign(new Error(hataYaz(y.status, h.type, h.message)), { kes: [401, 402, 403].includes(y.status) || /credit balance/i.test(h.message || '') });
     }
     say(v.usage);
     const t = (v.content || []).filter(x => x.type === 'text').map(x => x.text).join(''), a = t.indexOf('{'), b = t.lastIndexOf('}');
     try { const c = JSON.parse(t.slice(a, b + 1)); return { soyle: String(c.soyle || '').trim(), kapilar: Array.isArray(c.kapilar) ? c.kapilar : [], mahal_adi: String(c.mahal_adi || '').trim(), is_adi: String(c.is_adi || '').trim(), not_ekle: String(c.not_ekle || '').trim() }; }
-    catch (e) { throw new Error('Claude cevabı okunamadı.'); }
+    catch (e) { Gunluk.yaz(`cevap okunamadı (${v.stop_reason}): ${t.slice(0, 120)}`); throw new Error('Claude cevabı okunamadı.'); }
   }
-  function hataGoster(e) { if (e.kes) halYaz('yok'); bildir(e.message, true); if (e.kes) Ses.de(e.message, true); }
+  function hataGoster(e, sesli) { Gunluk.yaz('hata: ' + (e && e.message)); if (e.kes) halYaz('yok'); bildir(e.message, true); if (e.kes || sesli) Ses.de(e.message, true); }
   const b64 = b => new Promise((r, x) => { const o = new FileReader(); o.onload = () => r(String(o.result).split(',')[1]); o.onerror = x; o.readAsDataURL(b); });
   async function resim(f, en) {
     let b = await Editor.olculuBlob(f, f.notlar || []);
@@ -1493,27 +1517,32 @@ Kurallar:
     const ad = { kapi: 'KAPI', pencere: 'PENCERE', aciklik: 'BOŞLUK' }[x.tur] || 'KAPI';
     return { ad: ad + ' YAP', soru: `${x.en_no} ve ${x.boy_no} numara ${ad.toLocaleLowerCase('tr-TR')} mı?`, yap: () => Editor.kapiYap(fid, x.en_no, x.boy_no, x.tur) };
   }
-  function goster(t, kp) { claudeKart('Claude: ' + t, kp && kp.ad, kp && kp.yap); Ses.de(t, true); }
+  function goster(t, kp) { Gunluk.yaz('Claude dedi: ' + t); claudeKart('Claude: ' + t, kp && kp.ad, kp && kp.yap); Ses.de(t, true); }
   /* Bas, söyle, dinle */
+  const HAZIR = 'Bu mahalde ölçülmemiş ya da tutmayan bir şey var mı?';
   function sor(mid) {
-    claudeKart('Dinliyorum…', null, null, true);
-    Ses.dinle(x => claudeKart(x, null, null, true), x => soru(x, mid), () => { const k = $('#claude-kok span'); if (k && k.textContent === 'Dinliyorum…') claudeKart(''); });
+    if (Ses.dinliyor()) { Ses.tamam(); return; }
+    claudeKart('Dinliyorum… Söyle ya da düğmeye bas', 'EKSİK VAR MI?', () => { Ses.sus(); soru(HAZIR, mid); }, true);
+    Ses.dinle(x => claudeKart(x, 'GÖNDER', () => Ses.tamam(), true), x => soru(x, mid), () => { const k = $('#claude-kok span'); if (k && k.textContent.startsWith('Dinliyorum')) claudeKart('Duyamadım. Konuşmadan da sorabilirsin:', 'EKSİK VAR MI?', () => soru(HAZIR, mid)); });
   }
   async function soru(t, mid) {
-    claudeKart(`“${t}” · Claude düşünüyor…`, null, null, true);
-    const aktif = S.ekran === 'editor' ? foto(S.fid) : null, fl = mid ? mahalFotolari(mid).filter(f => f.ref) : [], l = aktif && aktif.ref ? [aktif].concat(fl.filter(f => f.id !== aktif.id)).slice(0, 6) : fl.slice(-6), pid = S.pid;
+    const bas = Date.now(), yazi = () => `${t === HAZIR ? 'Eksik var mı?' : `“${t}”`} · Claude bakıyor ${Math.round((Date.now() - bas) / 1000)} sn`;
+    claudeKart(yazi(), null, null, true); Ses.de('Bakıyorum', true);
+    const sayac = setInterval(() => { const k = $('#claude-kok span'); if (k && / · Claude bakıyor /.test(k.textContent)) k.textContent = yazi(); }, 1000);
+    const aktif = S.ekran === 'editor' ? foto(S.fid) : null, fl = mid ? mahalFotolari(mid).filter(f => f.ref) : [], l = aktif && aktif.ref ? [aktif].concat(fl.filter(f => f.id !== aktif.id)).slice(0, 4) : fl.slice(-4), pid = S.pid;
     try {
-      const ic = []; for (const f of l) { ic.push({ type: 'text', text: `Fotoğraf ${fotoKod(f)}${f === aktif ? ' (şu an ekranda açık)' : ''}:` }); ic.push(await resim(f, f === aktif ? 1600 : 1000)); }
-      ic.push({ type: 'text', text: `Durum: ${JSON.stringify(mid ? durumu(mid) : { is: (proje() || {}).ad })}\nKullanıcı sesle söyledi: "${t}"\nCevap ver. Bu kez eksik yoksa bunu da söyle, "soyle" boş kalmasın.` });
+      const ic = []; for (const f of l) { ic.push({ type: 'text', text: `Fotoğraf ${fotoKod(f)}${f === aktif ? ' (şu an ekranda açık)' : ''}:` }); ic.push(await resim(f, f === aktif ? 1400 : 800)); }
+      ic.push({ type: 'text', text: `Durum: ${JSON.stringify(mid ? durumu(mid) : { is: (proje() || {}).ad })}\nKullanıcı ${t === HAZIR ? 'sordu' : 'sesle söyledi (yazıya yanlış çevrilmiş olabilir, anlamını çıkar; anlaşılmıyorsa kısaca tekrar iste)'}: "${t}"\nGönderilmeyen fotoğraflar olabilir, onların ölçüleri listede. Cevap ver. Bu kez eksik yoksa bunu da söyle, "soyle" boş kalmasın.` });
       const c = await cagir(ic, gecmis.slice(-6));
-      if (S.pid !== pid) return;
+      if (S.pid !== pid) { claudeKart(''); return; }
       gecmis.push({ role: 'user', content: t }, { role: 'assistant', content: c.soyle || 'Tamam.' });
       if (c.mahal_adi && mid) mahalAdiKoy(mid, c.mahal_adi);
       if (c.is_adi) isAdiKoy(c.is_adi);
       if (c.not_ekle && mid) { const m = mahal(mid), v = { ...m, not: [m.not, c.not_ekle].filter(Boolean).join('\n') }; delete v.id; S.mahaller = S.mahaller.map(x => x.id === mid ? { id: mid, ...v } : x); kaydet(`projeler/${S.pid}/mahaller/${mid}`, v); projeDokun(); }
       if (S.ekran === 'editor' && foto(S.fid)) { const b = document.querySelector('.baslik b'); if (b) b.textContent = (mahal(foto(S.fid).mahalId) || {}).ad + ' · ' + fotoAdi(foto(S.fid)); } else if (S.ekran === 'proje') ciz();
       goster(c.soyle || 'Tamam.', aktif ? kapiOner(c.kapilar, aktif.id) : null);
-    } catch (e) { claudeKart(''); hataGoster(e); }
+    } catch (e) { claudeKart(''); hataGoster(e, true); }
+    finally { clearInterval(sayac); }
   }
   async function baglan() {
     if (hal === 'baglaniyor') return;
@@ -1532,6 +1561,7 @@ Kurallar:
         <p class="not-kucuk" style="margin:0;line-height:1.45">Anahtarı platform.claude.com adresinden alırsın, kredi de orada yüklenir. Yalnız bu tablette saklanır, Drive'a gitmez. Kimseye gönderme.</p>
         <button type="button" class="btn btn-sari" data-cs="kaydet">${v ? 'BAĞLAN' : 'KAYDET VE BAĞLAN'}</button>`}
       <p style="margin:0;font-size:15px">Harcanan (yaklaşık): ${ic ? `bu keşif <b>${para((h.is || {})[S.pid])}</b> · ` : ''}toplam <b>${para(h.toplam)}</b></p>
+      ${b ? '<button type="button" class="btn btn-kucuk" data-cs="ses">SES DENE</button>' : ''}
       ${v ? '<button type="button" class="btn btn-kirmizi btn-kucuk" data-cs="sil">ANAHTARI BU TABLETTEN SİL</button>' : ''}
       ${!b && ic && S.fotolar.length ? '<button type="button" class="btn btn-kucuk" data-cs="uygulama">ANAHTARSIZ: CLAUDE UYGULAMASINI AÇ</button>' : ''}`, el => {
       el.querySelector('[data-kapat]').onclick = sayfaKapat;
@@ -1539,6 +1569,7 @@ Kurallar:
         const t = x.dataset.cs;
         if (t === 'kes') { halYaz('yok'); clearTimeout(zaman); sirada = null; claudeKart(''); sayfaKapat(); bildir('Claude bağlantısı kesildi'); }
         else if (t === 'sil') { yaz_('abm-claude-anahtar', null); halYaz('yok'); clearTimeout(zaman); sayfaKapat(); bildir('Anahtar silindi'); }
+        else if (t === 'ses') { if (!Ses.acikMi()) Ses.ayarla(); else Ses.de('Ses geliyor. Claude bağlı.', true); }
         else if (t === 'uygulama') claudeBaglan();
         else if (t === 'sor') { const m = mahal(S.sonMahal) || mahalSirali().slice(-1)[0]; sayfaKapat(); sor(m && m.id); }
         else { const a = el.querySelector('#cs-a').value.trim(); if (a && !/^sk-ant-/.test(a)) { bildir('Anahtar "sk-ant-" ile başlamalı.', true); return; } if (!a && !v) { bildir('Önce anahtarı yapıştır.', true); return; } if (a) yaz_('abm-claude-anahtar', a); sayfaKapat(); baglan(); }
@@ -1546,7 +1577,7 @@ Kurallar:
     });
   }
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-canli]')) baglan(); });
-  return { dugme, acikMi, degisti, cikildi, sor };
+  return { dugme, acikMi, degisti, cikildi, sor, baglan, anahtarVar: () => !!oku_('abm-claude-anahtar') };
 })();
 function mahalAdiKoy(mid, ad0) {
   const m = mahal(mid), ad = mahalAdiBos(basHarf(ad0), mid); if (!m || !ad) return;
@@ -2655,7 +2686,7 @@ const DriveSync = (() => {
       if (dx.sayac) d.dxfId = await dosyaYaz(d.dxfId, `${ad} - plan.dxf`, new Blob([cp1254Bayt(dx.metin)], { type: 'application/dxf' }), d.klasorId);
       // proje.json en son: içindeki dosya kimlikleri tam olsun (başka cihaz aynı dosyaları güncellesin)
       if (!d.jsonId) d.jsonId = await dosyaYaz(null, 'proje.json', new Blob(['{}'], { type: 'application/json' }), d.klasorId);
-      const yedek = { tur: YEDEK_TUR, surum: 2, uygulama: 'ABM Keşif ve Metraj', alinma: new Date().toISOString(), proje: { ...anlik.proje, drive: d }, mahaller: anlik.mahaller, fotolar: anlik.fotolar, ayarlar: S.ayarlar };
+      const yedek = { tur: YEDEK_TUR, surum: 2, uygulama: 'ABM Keşif ve Metraj', gunluk: Gunluk.al(), alinma: new Date().toISOString(), proje: { ...anlik.proje, drive: d }, mahaller: anlik.mahaller, fotolar: anlik.fotolar, ayarlar: S.ayarlar };
       d.jsonId = await dosyaYaz(d.jsonId, 'proje.json', new Blob([JSON.stringify(yedek)], { type: 'application/json' }), d.klasorId);
       await driveYaz(pid, d);
       durum[pid] = { zaman: Date.now(), basla, hata: null, kaydediliyor: false };
@@ -3056,7 +3087,7 @@ const Editor = (() => {
     if (f.ref) Depo.fotoURL(f.ref).then(u => { if (u) el.img.src = u; });
     k.querySelector('[data-geri]').onclick = () => git('proje');
     k.querySelector('[data-bitti]').onclick = () => { if (kirli) kaydetSimdi(); const u = cikisUyarisi(f.mahalId); git('proje'); if (u) bildir(u, true); };
-    k.querySelector('[data-mahal-soyle]').onclick = () => { if (tus) tusKapat(); if (Canli.acikMi()) { if (kirli) kaydetSimdi(); Canli.sor(f.mahalId); return; } sesliMahal(f.mahalId, ad => { k.querySelector('.baslik b').textContent = ad + ' · ' + fotoAdi(f); }); };
+    k.querySelector('[data-mahal-soyle]').onclick = () => { if (tus) tusKapat(); if (Canli.anahtarVar()) { if (kirli) kaydetSimdi(); const mid = f.mahalId; if (Canli.acikMi()) Canli.sor(mid); else Canli.baglan(); return; } /* bağlı değilse önce bağlanır, söyleneni mahal adı sanmaz */ sesliMahal(f.mahalId, ad => { k.querySelector('.baslik b').textContent = ad + ' · ' + fotoAdi(f); }); };
     kameraBagla(k.querySelector('[data-yeni-mahal-cek]'), () => { if (kirli) kaydetSimdi(); return { otomatik: true, yeniMahal: true, uyari: cikisUyarisi(f.mahalId) }; });
     const sonr = k.querySelector('[data-sonraki]');
     if (sonr) sonr.addEventListener('click', () => { if (kirli) kaydetSimdi(); S.bekleyenFoto = { mid: f.mahalId, otomatik: true }; const inp = document.getElementById('dosya-kamera'); if (inp) inp.value = ''; });
@@ -3965,7 +3996,7 @@ const Editor = (() => {
       if (e === b || (e !== son && b !== son) || e.deger < .55 || e.deger > 1.3 || b.deger < 1.85 || b.deger > 2.15) continue;
       const ex = [e.a[0], e.b[0]].sort((p, q) => p - q), by = [b.a[1], b.b[1]].sort((p, q) => p - q), bx = (b.a[0] + b.b[0]) / 2, ey = (e.a[1] + e.b[1]) / 2, t = 0.04 * Math.max(f.w, f.h);
       if (ex[1] - ex[0] < Math.abs(e.a[1] - e.b[1]) || by[1] - by[0] < Math.abs(b.a[0] - b.b[0]) || bx < ex[0] - t || bx > ex[1] + t || ey < by[0] - t || ey > by[1] + t) continue;
-      const k = `${f.id}-${e.no}-${b.no}`; if (sorulan.has(k)) continue; sorulan.add(k); return [e.no, b.no];
+      const k = `${f.id}-${b.no}`; if (sorulan.has(k)) continue; sorulan.add(k); return [e.no, b.no];
     }
     return null;
   }
